@@ -314,13 +314,16 @@ def _declared_names(response: dict) -> list[str]:
     return names
 
 
-def _repair_capture_order(lines: list[str]) -> list[str]:
-    """Undo a passive-wrap ordering artifact in our own capture.
+_DECLARATION_METHODS = ("initialize", "tools/list")
 
-    Wrap logs a forwarded client line only after writing it upstream, so a
-    very fast reply can be recorded before its own request. The pairing is
-    unambiguous (same JSON-RPC id), so move just that reply after its
-    request; every other line keeps its relative order.
+
+def _repair_capture_order(lines: list[str]) -> list[str]:
+    """Put a reply back beside its request.
+
+    Passive wrap logs a delivered frame after writing it, so a reply can be
+    recorded before its request or trail traffic sent after it. Move a reply
+    that precedes its request, and a handshake reply that trails later
+    traffic, back beside the request. Unsolicited replies stay put.
     """
     parsed: list[tuple[Optional[dict], str]] = []
     for line in lines:
@@ -330,43 +333,43 @@ def _repair_capture_order(lines: list[str]) -> list[str]:
             entry = None
         parsed.append((entry if isinstance(entry, dict) else None, line))
 
-    def key(rid):
-        return (type(rid).__name__, rid) if isinstance(rid, (str, int, float,
-                                                             bool)) else None
-
     request_at: dict = {}
     for index, (entry, _) in enumerate(parsed):
         frame = entry.get("frame") if entry else None
         if (entry is None or entry.get("dir") != "c2s"
                 or not isinstance(frame, dict)
-                or not isinstance(frame.get("method"), str)
-                or "id" not in frame):
+                or not isinstance(frame.get("method"), str)):
             continue
-        rid = key(frame.get("id"))
-        if rid is not None:
+        rid = frame.get("id")
+        if isinstance(rid, (str, int)) and not isinstance(rid, bool):
             request_at.setdefault(rid, index)
-    responses_at: dict[int, list[int]] = {}
+    moved: dict[int, int] = {}
     for index, (entry, _) in enumerate(parsed):
         frame = entry.get("frame") if entry else None
         if (entry is None or entry.get("dir") != "s2c"
                 or not isinstance(frame, dict)
                 or ("result" not in frame and "error" not in frame)):
             continue
-        rid = key(frame.get("id"))
-        request_index = request_at.get(rid) if rid is not None else None
-        # A delivered reply is logged after it is written, so it can trail a
-        # later request. Put every correlated reply back beside its request.
-        if request_index is not None:
-            responses_at.setdefault(request_index, []).append(index)
-    if not responses_at:
+        rid = frame.get("id")
+        if not (isinstance(rid, (str, int)) and not isinstance(rid, bool)):
+            continue
+        request_index = request_at.get(rid)
+        if request_index is None or index == request_index + 1:
+            continue
+        method = parsed[request_index][0]["frame"].get("method")
+        if method in _DECLARATION_METHODS or index < request_index:
+            moved[index] = request_index
+    if not moved:
         return lines
-    after_request = {index for indexes in responses_at.values() for index in indexes}
+    by_request: dict[int, list[int]] = {}
+    for response_index, request_index in moved.items():
+        by_request.setdefault(request_index, []).append(response_index)
     repaired: list[str] = []
     for index, (_, line) in enumerate(parsed):
-        if index in after_request:
+        if index in moved:
             continue
         repaired.append(line)
-        for response_index in responses_at.get(index, []):
+        for response_index in by_request.get(index, []):
             repaired.append(parsed[response_index][1])
     return repaired
 
@@ -435,10 +438,9 @@ def probe(cmd: list[str], calls: Optional[list[tuple[str, dict]]] = None,
     # must agree with the headline
     found = [a for a in detectors.annotate(trace)
              if a.kind != AnnotationKind.INFO]
-    # Passive wrap logs a forwarded frame after writing it, so a delivered
-    # reply can trail a later request. The probe drives a sequential client:
-    # repair its own capture rather than report a declaration gap the wire
-    # does not support. Only the analysis order changes; seq values stay.
+    # Passive wrap logs a forwarded frame after writing it, so a reply can be
+    # logged out of causal order. Repair our own capture before reporting a
+    # gap or an orphan the wire does not support.
     if handshake["completed"] and handshake.get("declared"):
         repaired = _repair_capture_order(
             log_path.read_text(encoding="utf-8", errors="replace").splitlines())

@@ -410,6 +410,29 @@ class TestCaptureOrderRepair(unittest.TestCase):
                          [1, 2, 3, 5, 4])
         self.assertEqual(from_mcp_session(repaired).declared_tools(), {"echo"})
 
+    def test_reply_logged_before_its_call_request_is_repaired(self):
+        lines = [
+            L(1, "c2s", {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                          "params": {"protocolVersion": "2025-06-18",
+                                     "capabilities": {}}}),
+            L(2, "s2c", {"jsonrpc": "2.0", "id": 1,
+                          "result": {"capabilities": {}, "serverInfo": {}}}),
+            L(3, "c2s", {"jsonrpc": "2.0",
+                          "method": "notifications/initialized"}),
+            L(4, "c2s", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+            L(5, "s2c", {"jsonrpc": "2.0", "id": 2,
+                          "result": {"tools": [{"name": "echo"}]}}),
+            L(6, "s2c", {"jsonrpc": "2.0", "id": 3,
+                          "result": {"content": []}}),
+            L(7, "c2s", {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                          "params": {"name": "echo", "arguments": {}}})]
+        repaired = probe._repair_capture_order(lines)
+        self.assertEqual([json.loads(line)["seq"] for line in repaired],
+                         [1, 2, 3, 4, 5, 7, 6])
+        trace = from_mcp_session(repaired)
+        detectors.annotate(trace)
+        self.assertNotIn("orphaned_response", subs(trace.annotations))
+
 
 class TestVisibility(unittest.TestCase):
     def test_sarif_rule_text_describes_new_subcategories(self):
