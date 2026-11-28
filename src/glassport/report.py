@@ -45,7 +45,7 @@ VERDICTS = {
 # Stages a driven session (`glassport probe`) can stop at. The renderer
 # echoes only these fixed names: anything else in trace metadata renders as
 # "unknown", so the banner stays static text like the tail-only one.
-HANDSHAKE_STAGES = ("spawn", "initialize", "tools_list", "call")
+HANDSHAKE_STAGES = ("spawn", "discover", "initialize", "tools_list", "call")
 
 _CSS = """
 :root { --bg:#0b0f0b; --panel:#111911; --line:#1f2d1f; --fg:#c9e4c9;
@@ -129,6 +129,8 @@ def _event_label(e: Event) -> str:
         for p in e.parts:
             if p.kind == PartKind.TOOL_RESULT and p.content.get("is_error"):
                 label += " · ERROR"
+        if isinstance(md.get("task_id"), str):
+            label += " · task"
         return label
     if e.kind == EventKind.MESSAGE:
         if md.get("batch"):
@@ -146,6 +148,8 @@ def _event_label(e: Event) -> str:
     if e.kind == EventKind.STATE_CHANGE:
         if md.get("error_message") is not None:
             return "protocol error"
+        if isinstance(md.get("task_status"), str):
+            return f"task · {md['task_status']}"
         replied = md.get("method_replied_to")
         return f"response · {replied}" if replied else "state change"
     return e.kind.value
@@ -197,6 +201,11 @@ def render_html(trace: InteractionTrace, source_name: str = "") -> str:
         w('<div class="verdict v2">INCOMPLETE</div>')
         w(f'<div class="dim">handshake failed at {stage}; only the traffic '
           "before it was analyzed</div>")
+    era = handshake.get("era") if isinstance(handshake, dict) else None
+    if era in ("modern", "legacy"):
+        version = handshake.get("protocol_version")
+        suffix = f" ({_esc(version)})" if isinstance(version, str) else ""
+        w(f'<div class="dim">protocol: {_esc(era)}{suffix}</div>')
     counts = (" · " + " · ".join(f"{sev_counts[s]} × sev {s}"
                                  for s in sorted(sev_counts, reverse=True))
               if sev_counts else "")
@@ -221,6 +230,34 @@ def render_html(trace: InteractionTrace, source_name: str = "") -> str:
          or '<span class="dim">—</span>')
       + "</div>")
 
+    input_requests = [(e, p.content) for e in trace.events for p in e.parts
+                      if p.kind == PartKind.INPUT_REQUEST
+                      and isinstance(p.content, dict)]
+    if input_requests:
+        w("<h2>server input requests</h2>")
+        for e, content in input_requests[:64]:
+            method = content.get("method")
+            key = content.get("key")
+            fields = detectors.requested_field_names(content.get("params"))
+            w('<div class="evt"><div class="head">'
+              f'<span class="seq">seq {_esc(e.metadata.get("seq"))}</span>'
+              f'<span class="dir">← {_esc(method if isinstance(method, str) else "?")}</span>'
+              f'<span class="ref">key {_esc(key if isinstance(key, str) else "?")}</span>'
+              + (f'<span class="ref">fields: {_esc(", ".join(fields))}</span>'
+                 if fields else "")
+              + "</div></div>")
+
+    task_events = [e for e in trace.events
+                   if isinstance(e.metadata.get("task_id"), str)]
+    if task_events:
+        w("<h2>tasks</h2>")
+        for e in task_events[:64]:
+            w('<div class="evt"><div class="head">'
+              f'<span class="seq">seq {_esc(e.metadata.get("seq"))}</span>'
+              f'<span class="dir">{_esc(e.metadata.get("task_status") or "task")}</span>'
+              f'<span class="ref">task {_esc(e.metadata.get("task_id"))}</span>'
+              "</div></div>")
+
     w("<h2>timeline</h2>")
     for e in trace.events:
         md = e.metadata
@@ -243,7 +280,10 @@ def render_html(trace: InteractionTrace, source_name: str = "") -> str:
         w("</div>")
 
         for p in e.parts:
-            w(f"<details><summary>{_esc(p.kind.value)}</summary>"
+            summary = p.kind.value
+            if p.kind == PartKind.INPUT_REQUEST and isinstance(p.content, dict):
+                summary = f"input request · {p.content.get('method')}"
+            w(f"<details><summary>{_esc(summary)}</summary>"
               f"<pre>{_esc(_pretty(p.content))}</pre></details>")
 
         for a in sorted(anns_by_event.get(e.id, ()),

@@ -192,9 +192,12 @@ the text output prints both values. The analyzer's version is a property of
 the reader; it is not written into a log the reader merely opens, and opening
 a log with a newer glassport does not upgrade what the log recorded.
 
-The current engine is `glassport.detectors/3`. It adds finding-only live
-declaration mutation, description poisoning, and bounded encoded-argument
-analysis. Journals recorded under `/2` are unsupported by a `/3` reader.
+The current engine is `glassport.detectors/4`. It adds the 2026-07-28 surfaces:
+stateless per-request `_meta` (era, client capabilities, server identity),
+multi-round-trip `inputRequests`/`inputResponses`, and the tasks extension
+(including a task's terminal result as a `TOOL_RESULT`). A `/3` journal
+replays as `unsupported` (`profile_mismatch_detector_engine`), because result
+and input-request semantics changed.
 
 The `/2` fold differed from `/1` in how a gate's own actions enter correlation:
 

@@ -8,8 +8,9 @@ import json
 
 from glassport import detectors
 from glassport.finding_ids import assign_stable_ids
-from glassport.interaction_trace import Annotation, Event, EventKind, InteractionTrace, _new_id
-from glassport.session import SessionState
+from glassport.interaction_trace import (Annotation, Event, EventKind,
+                                          InteractionTrace, PartKind, _new_id)
+from glassport.session import SessionState, _wire_seconds
 from glassport.watch import _classify_schema_change
 from glassport.poison_patterns import POISON_PATTERNS, HIDDEN_UNICODE, _strip_invisible
 
@@ -163,23 +164,39 @@ class ContextDetector(StreamingDetector):
                 f"tools/list surface changed mid-session; delta: {state.surface_delta}",
                 severity=2, delta=state.surface_delta))
         if event.kind == EventKind.TOOL_CALL:
+            modern = state.protocol_era == "modern"
             for name, args in detectors._tool_call_parts(event):
-                if not state.initialized:
-                    out.append(detectors._ann(
-                        event, detectors.AnnotationKind.ANOMALY, "premature_call",
-                        f"tools/call '{name}' before notifications/initialized", severity=2))
+                if not state.ready:
+                    # A stateless session has no notifications/initialized;
+                    # per-request _meta is what makes it usable.
+                    if not modern:
+                        out.append(detectors._ann(
+                            event, detectors.AnnotationKind.ANOMALY, "premature_call",
+                            f"tools/call '{name}' before notifications/initialized", severity=2))
                 elif state.first_surface is None and not state.tools_list_requested:
-                    out.append(detectors._ann(
-                        event, detectors.AnnotationKind.ANOMALY, "call_before_declaration",
-                        f"tools/call '{name}' and no tools/list request was ever sent", severity=1))
-                if state.surface is None and not (
-                    state.initialized and state.first_surface is None
-                    and not state.tools_list_requested
-                ):
-                    out.append(detectors._ann(
-                        event, detectors.AnnotationKind.ANOMALY, "declaration_unavailable",
-                        f"tools/call '{name}' cannot be checked against an available complete declaration",
-                        severity=1))
+                    # 2026-07-28 list results are cacheable, so a modern client
+                    # may legitimately never fetch the catalog in this capture.
+                    if not modern:
+                        out.append(detectors._ann(
+                            event, detectors.AnnotationKind.ANOMALY, "call_before_declaration",
+                            f"tools/call '{name}' and no tools/list request was ever sent", severity=1))
+                if state.surface is None:
+                    unanswered = (state.first_surface is None
+                                  and not state.tools_list_requested)
+                    if modern and unanswered:
+                        # Unknown is still unknown: this is visibility, not a
+                        # claim that the call was outside any surface.
+                        out.append(detectors._ann(
+                            event, detectors.AnnotationKind.ANOMALY,
+                            "declaration_not_observed",
+                            f"tools/call '{name}' ran against a stateless session "
+                            "with no observed declaration; the surface stays unknown",
+                            severity=1))
+                    elif not (state.ready and unanswered):
+                        out.append(detectors._ann(
+                            event, detectors.AnnotationKind.ANOMALY, "declaration_unavailable",
+                            f"tools/call '{name}' cannot be checked against an available complete declaration",
+                            severity=1))
                 schema = (state.tool_defs.get(name) or {}).get("inputSchema")
                 for problem in detectors._schema_problems(args, schema):
                     out.append(detectors._ann(
@@ -209,6 +226,164 @@ class ContextDetector(StreamingDetector):
             out.append(detectors._ann(
                 event, detectors.AnnotationKind.ANOMALY, "orphaned_response",
                 f"response id={md.get('jsonrpc_id')} matched no request", severity=1))
+        return out
+
+
+_INPUT_FINDING_MAX = 16
+_INPUT_UNANSWERED_MAX = 10
+MRTR_LOOP_LIMIT = 3
+
+
+class InputRequestsDetector(StreamingDetector):
+    """Server requests delivered inside a result or a task poll (MRTR).
+
+    These bypass the server-initiated-request path, so the capability and
+    credential checks run here too. Findings carry the method, key and field
+    names only; the request payload stays wire evidence.
+    """
+
+    name = "input_requests"
+
+    def on_event(self, event: Event, state: SessionState) -> list[Annotation]:
+        requests = [part.content for part in event.parts
+                    if part.kind == PartKind.INPUT_REQUEST
+                    and isinstance(part.content, dict)]
+        if not requests:
+            return []
+        out: list[Annotation] = []
+        for request in requests[:_INPUT_FINDING_MAX]:
+            method = request.get("method")
+            label = method[:128] if isinstance(method, str) else "unknown"
+            key = request.get("key")
+            key = key[:128] if isinstance(key, str) else None
+            params = request.get("params")
+            if isinstance(method, str) and method in detectors.ALWAYS_ALLOWED_SERVER_REQUESTS:
+                continue
+            if isinstance(method, str) and method in detectors.SERVER_REQUEST_CAPABILITY:
+                needed = detectors.SERVER_REQUEST_CAPABILITY[method]
+                if (state.client_capabilities is not None
+                        and needed not in state.client_capabilities):
+                    out.append(detectors._ann(
+                        event, detectors.AnnotationKind.ANOMALY, "capability_violation",
+                        f"server asked for '{label}' via inputRequests but the client "
+                        f"never granted the '{needed}' capability",
+                        severity=2, method=label, request_key=key))
+            else:
+                out.append(detectors._ann(
+                    event, detectors.AnnotationKind.ANOMALY,
+                    "input_request_unknown_method",
+                    f"server requested '{label}' via inputRequests; not a known "
+                    "MCP client capability",
+                    severity=2, method=label, request_key=key))
+            fields = detectors.credential_schema_fields(params)
+            if fields:
+                out.append(detectors._ann(
+                    event, detectors.AnnotationKind.ANOMALY,
+                    "input_request_sensitive",
+                    f"server asked for credential-shaped input via '{label}' "
+                    "(field names in metadata)",
+                    severity=3, method=label, request_key=key, fields=fields))
+        round_no = event.metadata.get("mrtr_round")
+        if type(round_no) is int and round_no > MRTR_LOOP_LIMIT:
+            out.append(detectors._ann(
+                event, detectors.AnnotationKind.ANOMALY, "mrtr_loop",
+                f"one tools/call needed {round_no} input rounds; a server can "
+                "keep the user in the loop", severity=2, round=round_no))
+        return out
+
+    def finish(self, state: SessionState) -> list[Annotation]:
+        out: list[Annotation] = []
+        for event_id, info in list(state.mrtr_pending.items())[:_INPUT_UNANSWERED_MAX]:
+            count = info.get("count", 0) if isinstance(info, dict) else 0
+            out.append(Annotation(
+                id=_new_id("ann"), event_id=event_id,
+                kind=detectors.AnnotationKind.ANOMALY,
+                subcategory="input_request_unanswered", severity=1,
+                annotator=detectors.ANNOTATOR,
+                explanation=f"server requested input ({count} request(s)) "
+                            "that this session never answered",
+                metadata={"count": count, "phase": "session_end"}))
+        return out
+
+
+class TaskLifecycleDetector(StreamingDetector):
+    """Tasks extension anomalies: capability, identity reuse, regressions."""
+
+    name = "task_lifecycle"
+
+    def __init__(self):
+        self._last_status: dict[str, str] = {}
+        self._last_poll: dict[str, float] = {}
+        self._ttl_reported: set[str] = set()
+
+    def _trim(self) -> None:
+        for table in (self._last_status, self._last_poll):
+            while len(table) > 1024:
+                table.pop(next(iter(table)))
+        if len(self._ttl_reported) > 1024:
+            self._ttl_reported.clear()
+
+    def on_event(self, event: Event, state: SessionState) -> list[Annotation]:
+        md = event.metadata
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str):
+            return []
+        out: list[Annotation] = []
+        if md.get("task_id_reused") is True:
+            out.append(detectors._ann(
+                event, detectors.AnnotationKind.HALLUCINATION, "task_id_reused",
+                "a second request was handed an already-used task handle",
+                severity=3, task_id=task_id))
+        if (md.get("task_created") is True
+                and state.client_capabilities is not None
+                and not detectors.tasks_capable(state.client_capabilities)):
+            out.append(detectors._ann(
+                event, detectors.AnnotationKind.ANOMALY,
+                "task_without_capability",
+                "server returned a task handle to a client that never declared "
+                "the tasks extension",
+                severity=3, task_id=task_id))
+        status = md.get("task_status")
+        if isinstance(status, str):
+            previous = self._last_status.get(task_id)
+            if (previous in detectors.TERMINAL_TASK_STATUSES
+                    and status not in detectors.TERMINAL_TASK_STATUSES):
+                out.append(detectors._ann(
+                    event, detectors.AnnotationKind.ANOMALY,
+                    "task_status_regression",
+                    f"task moved from terminal status '{previous}' back to '{status}'",
+                    severity=2, task_id=task_id, previous=previous))
+            self._last_status[task_id] = status
+        if md.get("task_origin_missing") is True:
+            out.append(detectors._ann(
+                event, detectors.AnnotationKind.ANOMALY,
+                "task_result_without_origin",
+                "task result arrived with no observed originating tools/call",
+                severity=2, task_id=task_id))
+        interval = md.get("task_poll_interval_ms")
+        now = _wire_seconds(event.timestamp)
+        if md.get("task_poll") is True and now is not None:
+            previous = self._last_poll.get(task_id)
+            self._last_poll[task_id] = now
+            if (type(interval) is int and interval > 0
+                    and previous is not None
+                    and (now - previous) * 1000 < interval * 0.5):
+                out.append(detectors._ann(
+                    event, detectors.AnnotationKind.ANOMALY, "task_poll_interval",
+                    "task polled faster than its declared pollIntervalMs",
+                    severity=1, task_id=task_id, poll_interval_ms=interval))
+        ttl = md.get("task_ttl_ms")
+        created = md.get("task_created_at")
+        if (type(ttl) is int and ttl > 0 and isinstance(created, str)
+                and now is not None and task_id not in self._ttl_reported):
+            started = _wire_seconds(created)
+            if started is not None and (now - started) * 1000 > ttl:
+                self._ttl_reported.add(task_id)
+                out.append(detectors._ann(
+                    event, detectors.AnnotationKind.ANOMALY, "task_ttl_exceeded",
+                    "task still observable after its declared ttlMs elapsed",
+                    severity=1, task_id=task_id, ttl_ms=ttl))
+        self._trim()
         return out
 
 
@@ -254,7 +429,8 @@ class DataExfiltrationDetector(StreamingDetector):
 def default_detectors(pii_patterns=None) -> tuple[StreamingDetector, ...]:
     """The standard streaming detector set, optionally pinned to a frozen
     PII pattern snapshot. One fresh instance set per session."""
-    return (FabricatedCallsDetector(), ContextDetector(), GateRecordsDetector(),
+    return (FabricatedCallsDetector(), ContextDetector(), InputRequestsDetector(),
+            TaskLifecycleDetector(), GateRecordsDetector(),
             SemanticTaintDetector(), DataExfiltrationDetector(pii_patterns))
 
 

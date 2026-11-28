@@ -32,9 +32,16 @@ prevent delivery on a passive path; they are not policy blocks.
 | `stdio-wrap` | None. | Offline detectors after capture. | n/a: open. | n/a: open. | Open: bytes relay unchanged. | Open; capture can be incomplete. | None. | Best-effort private session JSONL; no journal. | Neither applies. | Routing directly to server skips glassport. |
 | `http-wrap` | None. | Offline detectors after capture. | n/a: open. | n/a: open. | No gate admission; forwards when transport framing can be relayed. | Open; capture can be incomplete. | None. | Best-effort session JSONL; no journal. | Neither applies. | Routing directly to upstream skips glassport. |
 | `observe` | None; candidate `BLOCK` never enforced. | Incremental analysis and candidate verdict. | Open, including lost or unproven scope. | Open; fault recorded if possible. | No gate admission; forwards when transport framing can be relayed. | Open; journal or wire evidence can be incomplete. | None. | Per-epoch wire JSONL and decision journal intent/delivery, both best effort; `enforce:false`. | Neither applies. | Routing directly to upstream skips observation. |
-| `probe` | None; client sends initialize and `tools/list` only. | Offline detectors and HTML report on its handshake. | n/a: no `tools/call` sent. | n/a for forwarding. | Probe constructs its own requests. | Probe may lack a report when no capture survives. | None. | Wrap-mode session JSONL and report if available; no journal. | Neither applies. | `--call` explicitly opts into a call; direct server route skips glassport. |
+| `probe` | None; client sends `server/discover` then a stateless `tools/list`, or initialize and `tools/list` on a legacy server. | Offline detectors and HTML report on its handshake, including the negotiated era. | n/a: no `tools/call` sent. | n/a for forwarding. | Probe constructs its own requests. | Probe may lack a report when no capture survives. | None. | Wrap-mode session JSONL and report if available; no journal. | Neither applies. | `--call` explicitly opts into a call; direct server route skips glassport. |
 | `probe-call` | None; specified call uses passive `wrap`. | Offline detector finding for undeclared calls. | Open; declaration never authorizes or blocks this call. | n/a for forwarding. | Probe validates its CLI JSON; wrapper adds no gate. | Open; report may be incomplete. | None. | Wrap-mode session JSONL and report if available; no journal. | Neither applies. | Deliberately unmediated call; direct server route also skips glassport. |
 | `direct-server` | None: glassport is absent. | None. | n/a. | n/a. | Server decides. | n/a. | None in glassport. | Nothing in glassport. | Neither applies. | This path itself bypasses glassport. |
+
+2026-07-28 surfaces are **analyzed, not enforced** in this release:
+multi-round-trip `inputRequests`/`inputResponses`, task handles, and task
+terminal results produce findings (and `NON_ENFORCEABLE` visibility facts such
+as `declaration_not_observed`) but add no gate rule. Credential-shaped
+`inputResponses` and `Mcp-Name == taskId` agreement ship as separate gate
+rules once this evidence is proven.
 
 ## Consequences
 

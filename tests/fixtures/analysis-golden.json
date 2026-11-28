@@ -9,7 +9,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -22,7 +22,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -35,7 +35,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "0e194fbdb9a03c635487e390"
+          "stable_id": "77d62d2f110879617e92a1a0"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -50,7 +50,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -63,7 +63,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -76,7 +76,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "0e194fbdb9a03c635487e390"
+          "stable_id": "77d62d2f110879617e92a1a0"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -93,24 +93,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -120,7 +107,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -138,7 +125,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "95fbaeff1c626b904c7a3835",
+          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
           "tool": "ghost"
         },
         "severity": 3,
@@ -159,7 +146,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "7823058419e007125be4846f"
+          "stable_id": "b57606b042bea741410a9b13"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -172,7 +159,7 @@
         "kind": "info",
         "metadata": {
           "seq": 8,
-          "stable_id": "d1388ed4c01c3e08f8a25472",
+          "stable_id": "f9146eed20a7c0956e23d5d3",
           "tool": "ghost"
         },
         "severity": 1,
@@ -190,7 +177,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "13d378bd4aaea3e39649520f",
+          "stable_id": "64f4812fcace3e23d72e4301",
           "tool": "ghost"
         },
         "severity": 3,
@@ -207,7 +194,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "1ceede01191193d267882c0e"
+          "stable_id": "e80facf78fafa0ab04e8edb1"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -224,7 +211,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "387638ca10bef8cdcee720c8"
+          "stable_id": "9b4e85a1b42c2a7589366c79"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -241,24 +228,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -268,7 +242,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -286,24 +260,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -313,7 +274,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -330,7 +291,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -343,7 +304,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -359,7 +320,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "6955799074159db39e471503",
+          "stable_id": "2e87cc04173ba0d3a9036b48",
           "tool": "search"
         },
         "severity": 3,
@@ -380,7 +341,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "8a5f53e4076cb3b9544e6f9e"
+          "stable_id": "c297ef4558aaf7078e6d3dc0"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -395,7 +356,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5e9f4cde99b97e927e27c36e",
+          "stable_id": "5850c8227fdebbc4b725e865",
           "tool": "search"
         },
         "severity": 3,
@@ -409,7 +370,7 @@
         "kind": "info",
         "metadata": {
           "seq": 9,
-          "stable_id": "5b047d74c1ae4c56642f0913",
+          "stable_id": "02e37779c096a8613ac0b68d",
           "tool": "search"
         },
         "severity": 1,
@@ -425,7 +386,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -438,7 +399,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -451,7 +412,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "0e194fbdb9a03c635487e390"
+          "stable_id": "77d62d2f110879617e92a1a0"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -466,7 +427,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -479,7 +440,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -492,7 +453,7 @@
         "kind": "info",
         "metadata": {
           "seq": 3,
-          "stable_id": "b8c3f6189498aedf50e0c6a1",
+          "stable_id": "2434e1c566ef34175ffa8f5b",
           "tool": null
         },
         "severity": 1,
@@ -510,24 +471,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -537,7 +485,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -555,7 +503,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "95fbaeff1c626b904c7a3835",
+          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
           "tool": "ghost"
         },
         "severity": 3,
@@ -576,7 +524,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "7823058419e007125be4846f"
+          "stable_id": "b57606b042bea741410a9b13"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -589,7 +537,7 @@
         "kind": "info",
         "metadata": {
           "seq": 8,
-          "stable_id": "d1388ed4c01c3e08f8a25472",
+          "stable_id": "f9146eed20a7c0956e23d5d3",
           "tool": "ghost"
         },
         "severity": 1,
@@ -607,7 +555,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "13d378bd4aaea3e39649520f",
+          "stable_id": "64f4812fcace3e23d72e4301",
           "tool": "ghost"
         },
         "severity": 3,
@@ -621,7 +569,7 @@
         "kind": "info",
         "metadata": {
           "seq": 7,
-          "stable_id": "0a9e799e154c073b42a40e0c",
+          "stable_id": "4d47a76764d6575b4fd12ef1",
           "tool": "ghost"
         },
         "severity": 1,
@@ -638,7 +586,7 @@
         "kind": "info",
         "metadata": {
           "seq": 7,
-          "stable_id": "0a9e799e154c073b42a40e0c",
+          "stable_id": "4d47a76764d6575b4fd12ef1",
           "tool": "ghost"
         },
         "severity": 1,
@@ -656,7 +604,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "387638ca10bef8cdcee720c8"
+          "stable_id": "9b4e85a1b42c2a7589366c79"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -669,7 +617,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "search"
         },
         "severity": 1,
@@ -687,24 +635,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -714,7 +649,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -732,24 +667,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       },
       {
         "annotator": "glassport.detectors",
@@ -759,7 +681,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "aae243a281b12dff64bc01a1",
+          "stable_id": "9cde0540d72f9782d2275182",
           "tool": "ghost"
         },
         "severity": 1,
@@ -776,7 +698,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -789,7 +711,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -802,7 +724,7 @@
         "kind": "info",
         "metadata": {
           "seq": 2,
-          "stable_id": "377a767fe944145ec7fbc665",
+          "stable_id": "f013e6936091a2be7602dd85",
           "tool": "search"
         },
         "severity": 1,
@@ -819,7 +741,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "6955799074159db39e471503",
+          "stable_id": "2e87cc04173ba0d3a9036b48",
           "tool": "search"
         },
         "severity": 3,
@@ -840,7 +762,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "8a5f53e4076cb3b9544e6f9e"
+          "stable_id": "c297ef4558aaf7078e6d3dc0"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -855,7 +777,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5e9f4cde99b97e927e27c36e",
+          "stable_id": "5850c8227fdebbc4b725e865",
           "tool": "search"
         },
         "severity": 3,
@@ -869,7 +791,7 @@
         "kind": "info",
         "metadata": {
           "seq": 9,
-          "stable_id": "5b047d74c1ae4c56642f0913",
+          "stable_id": "02e37779c096a8613ac0b68d",
           "tool": "search"
         },
         "severity": 1,
@@ -885,7 +807,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -898,7 +820,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -911,7 +833,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "0e194fbdb9a03c635487e390"
+          "stable_id": "77d62d2f110879617e92a1a0"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -926,7 +848,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "2f7a253d40f1aca91a56ba9d"
+          "stable_id": "aabe3b2fc5f59d87d7358832"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -939,7 +861,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "118306da3e29ee7decd4d0c7"
+          "stable_id": "8921e69f429c5d6813756ecb"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -952,7 +874,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "0e194fbdb9a03c635487e390"
+          "stable_id": "77d62d2f110879617e92a1a0"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -969,24 +891,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       }
     ],
     "acceptance:acceptance.observe.concurrent-correlation:epoch-1": [
@@ -1000,7 +909,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "95fbaeff1c626b904c7a3835",
+          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1021,7 +930,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "7823058419e007125be4846f"
+          "stable_id": "b57606b042bea741410a9b13"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -1034,7 +943,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 8,
-          "stable_id": "d80f52f9d859eb46fc766417"
+          "stable_id": "1ae2849a0c8b03b1064acedb"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -1047,7 +956,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 9,
-          "stable_id": "c49ccea0667fb92e21c1bc11"
+          "stable_id": "ff66ee8ee976f08b2d6d226c"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -1064,7 +973,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "13d378bd4aaea3e39649520f",
+          "stable_id": "64f4812fcace3e23d72e4301",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1081,7 +990,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "1ceede01191193d267882c0e"
+          "stable_id": "e80facf78fafa0ab04e8edb1"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -1096,7 +1005,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 6,
-          "stable_id": "15dd5d64fbfdb84b302761c8"
+          "stable_id": "926616df960f04da159b195d"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -1109,7 +1018,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "98df0f1d533642d1d5c032c4"
+          "stable_id": "a930fe3d1c64bb4f52225f85"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -1125,7 +1034,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "387638ca10bef8cdcee720c8"
+          "stable_id": "9b4e85a1b42c2a7589366c79"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -1142,24 +1051,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       }
     ],
     "acceptance:acceptance.observe.multi-epoch-stable-id-collision:epoch-2": [
@@ -1173,24 +1069,11 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "d85f3513cf8383c5fc77a0e9",
+          "stable_id": "1267ccbfb5a42a4835f5d381",
           "tool": "ghost"
         },
         "severity": 3,
         "subcategory": "fabricated_tool_call"
-      },
-      {
-        "annotator": "glassport.detectors",
-        "category": null,
-        "event_id": 4,
-        "explanation": "tools/call 'ghost' before notifications/initialized",
-        "kind": "anomaly",
-        "metadata": {
-          "seq": 4,
-          "stable_id": "1905667a65d3d34e935fa15d"
-        },
-        "severity": 2,
-        "subcategory": "premature_call"
       }
     ],
     "acceptance:acceptance.observe.no-event-observation:epoch-1": [],
@@ -1203,7 +1086,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1216,7 +1099,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1232,7 +1115,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "6955799074159db39e471503",
+          "stable_id": "2e87cc04173ba0d3a9036b48",
           "tool": "search"
         },
         "severity": 3,
@@ -1253,7 +1136,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "8a5f53e4076cb3b9544e6f9e"
+          "stable_id": "c297ef4558aaf7078e6d3dc0"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -1268,7 +1151,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5e9f4cde99b97e927e27c36e",
+          "stable_id": "5850c8227fdebbc4b725e865",
           "tool": "search"
         },
         "severity": 3,
@@ -1284,7 +1167,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "b47f6d5d7ef38d857e01136c"
+          "stable_id": "ee5fd85f4eb9db4feccf976c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1299,7 +1182,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "b47f6d5d7ef38d857e01136c"
+          "stable_id": "ee5fd85f4eb9db4feccf976c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1314,7 +1197,7 @@
           "also_skipped": [],
           "reason": "gate_check_error",
           "seq": 3,
-          "stable_id": "59f97d0c043ce058327b77a2",
+          "stable_id": "62f83783d7529a089edfa8ca",
           "tool": null
         },
         "severity": 1,
@@ -1332,7 +1215,7 @@
         "metadata": {
           "reason": "uninspectable_frame",
           "seq": 3,
-          "stable_id": "65c818baf063e71342e8443c",
+          "stable_id": "0e09bb20597a777d8d9fcb10",
           "tool": null
         },
         "severity": 1,
@@ -1348,7 +1231,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1361,7 +1244,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1376,7 +1259,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "2ab92995f038dd4f93fd4b7c",
+          "stable_id": "7fbbbb7558c257e175dd87f0",
           "tool": "search"
         },
         "severity": 1,
@@ -1392,7 +1275,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1405,7 +1288,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1420,7 +1303,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "2ab92995f038dd4f93fd4b7c",
+          "stable_id": "7fbbbb7558c257e175dd87f0",
           "tool": "search"
         },
         "severity": 1,
@@ -1437,7 +1320,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1450,7 +1333,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1465,7 +1348,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "2ab92995f038dd4f93fd4b7c",
+          "stable_id": "7fbbbb7558c257e175dd87f0",
           "tool": "search"
         },
         "severity": 1,
@@ -1481,7 +1364,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "b47f6d5d7ef38d857e01136c"
+          "stable_id": "ee5fd85f4eb9db4feccf976c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1495,7 +1378,7 @@
         "metadata": {
           "reason": "pii_exfiltration",
           "seq": 3,
-          "stable_id": "65c818baf063e71342e8443c",
+          "stable_id": "0e09bb20597a777d8d9fcb10",
           "tool": "search"
         },
         "severity": 1,
@@ -1510,7 +1393,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 3,
-          "stable_id": "4220d933a6aa4713fa320420",
+          "stable_id": "43a002c8fcae54791edccce9",
           "tool": "search"
         },
         "severity": 3,
@@ -1524,7 +1407,7 @@
         "kind": "info",
         "metadata": {
           "seq": 4,
-          "stable_id": "f26bfc447aff1246fb26125e",
+          "stable_id": "436be26c420d72def09b7516",
           "tool": "search"
         },
         "severity": 1,
@@ -1540,7 +1423,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "9869fe2a13c2aa6f07fd74a5"
+          "stable_id": "7fb76506d090c89bb8c7ca07"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1553,7 +1436,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "5e59cc8a4d0d65d10374d3df"
+          "stable_id": "fcae621bbf85c7c96b034d47"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1568,7 +1451,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "2ab92995f038dd4f93fd4b7c",
+          "stable_id": "7fbbbb7558c257e175dd87f0",
           "tool": "search"
         },
         "severity": 1,
@@ -1588,7 +1471,7 @@
             "search"
           ],
           "seq": 4,
-          "stable_id": "abdda637f9e8538addfcdac8"
+          "stable_id": "be1c7f6154959062aaa2bf35"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -1603,7 +1486,7 @@
           "declaration_seq": 4,
           "no_declaration_seen": false,
           "seq": 5,
-          "stable_id": "d896b176944e35a74aa2242a",
+          "stable_id": "c46e7dea314d1df256082747",
           "tool": "search"
         },
         "severity": 3,
@@ -1617,7 +1500,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 5,
-          "stable_id": "135568c502a3b81e702f07a0"
+          "stable_id": "febb1af60a4026cc704d851a"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1631,7 +1514,7 @@
         "metadata": {
           "reason": null,
           "seq": 5,
-          "stable_id": "983a60ecfa18ae617c920254",
+          "stable_id": "bbdb5345d503d8aeb7f795af",
           "tool": "search"
         },
         "severity": 1,
@@ -1645,7 +1528,7 @@
         "kind": "info",
         "metadata": {
           "seq": 6,
-          "stable_id": "3e916e63bb594ef051467221",
+          "stable_id": "f6114bd9a9031b7582e0c60d",
           "tool": "search"
         },
         "severity": 1,
@@ -1661,7 +1544,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "616a90acce668c90a93fca0a"
+          "stable_id": "954e3a59e1fc7002e438f7ec"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1675,7 +1558,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "3dbd0638d631df14d9fd655a",
+          "stable_id": "d342326e70f8266c7529aafc",
           "tool": "web_search"
         },
         "severity": 3,
@@ -1691,7 +1574,7 @@
           "has_pii": true,
           "host": "undeclared.example",
           "seq": 6,
-          "stable_id": "6adb21c39ac802d4f28e9c6c",
+          "stable_id": "797501e37c080aa3e0acd6b3",
           "tool": "web_search",
           "trusted": false
         },
@@ -1709,7 +1592,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 7,
-          "stable_id": "9c03c4029c5ccf25929e5791"
+          "stable_id": "2696081820b88c906261bd29"
         },
         "severity": 3,
         "subcategory": "pii_in_result_anthropic_key"
@@ -1725,7 +1608,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "3dbd0638d631df14d9fd655a",
+          "stable_id": "d342326e70f8266c7529aafc",
           "tool": "web_search"
         },
         "severity": 3,
@@ -1743,7 +1626,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "13d378bd4aaea3e39649520f",
+          "stable_id": "64f4812fcace3e23d72e4301",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1759,7 +1642,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "616a90acce668c90a93fca0a"
+          "stable_id": "954e3a59e1fc7002e438f7ec"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1772,7 +1655,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "8a36480b863806efb283622c"
+          "stable_id": "e86bdb6b964cd041c3e9a18c"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1788,7 +1671,7 @@
           "field_path": "payload",
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "e8ea2fbf777f29a0cfac335d",
+          "stable_id": "fb9ebd4a169bca9f3e8c0c68",
           "tool": "web_search"
         },
         "severity": 2,
@@ -1804,7 +1687,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "616a90acce668c90a93fca0a"
+          "stable_id": "954e3a59e1fc7002e438f7ec"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1817,7 +1700,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "8a36480b863806efb283622c"
+          "stable_id": "e86bdb6b964cd041c3e9a18c"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1833,7 +1716,7 @@
           "field_path": "payload",
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "e8ea2fbf777f29a0cfac335d",
+          "stable_id": "fb9ebd4a169bca9f3e8c0c68",
           "tool": "web_search"
         },
         "severity": 2,
@@ -1849,7 +1732,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "616a90acce668c90a93fca0a"
+          "stable_id": "954e3a59e1fc7002e438f7ec"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1862,7 +1745,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "8a36480b863806efb283622c"
+          "stable_id": "e86bdb6b964cd041c3e9a18c"
         },
         "severity": 2,
         "subcategory": "schema_violation"

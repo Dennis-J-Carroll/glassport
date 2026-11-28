@@ -51,7 +51,16 @@ from glassport.interaction_trace import (
     _new_id,
 )
 
-from glassport.session import SessionLimits, SessionState, bounded_copy
+from glassport.session import (MAX_TASK_ID_CHARS, MAX_TRACKED_TASKS,
+                               META_CLIENT_CAPS, META_CLIENT_INFO,
+                               META_SERVER_INFO, META_VERSION, TASK_STATUSES,
+                               SessionLimits, SessionState, bounded_copy)
+
+# Bounded MRTR wire facts. Keys map to responses on a retry/tasks-update, so
+# an unbounded map is a server-controlled memory and CPU channel.
+_INPUT_REQUESTS_MAX = 64
+_MRTR_MAX_PER_TOOL = 8
+_TASK_METHODS = frozenset({"tasks/get", "tasks/update", "tasks/cancel"})
 
 
 def _iter_entries(source: Iterable[str]) -> Iterable[dict]:
@@ -159,6 +168,10 @@ class MCPTraceBuilder:
         self._reservation: Optional[_CorrelationPlan] = None
         self._admission = _APPLY
         self._injected = False
+        # MRTR/tasks facts: bounded correlation state, never evidence.
+        self._interim: OrderedDict[str, list[str]] = OrderedDict()
+        self._mrtr_rounds: dict[str, int] = {}
+        self._tasks: OrderedDict[str, dict] = OrderedDict()
         # Opaque HTTP exchange of the entry being folded (stateless scopes).
         self._exchange: Optional[str] = None
         self._correlation_saturated: set[str] = set()
@@ -423,11 +436,38 @@ class MCPTraceBuilder:
             self._blocked.clear()
             self.client.metadata.clear()
             self.server.metadata.clear()
+            self._interim.clear()
+            self._mrtr_rounds.clear()
+            self._tasks.clear()
         before = len(self.events)
         self._feed_entry(entry)
         if len(self.events) == before:
             return None
         event = self.events[-1]
+        frame = entry.get("frame")
+        if isinstance(frame, dict):
+            if entry.get("dir") == "c2s":
+                fields = self._client_meta_fields(frame)
+                for key, value in fields.items():
+                    event.metadata[key] = value
+                if ("client_capabilities" in fields
+                        and not self.client.metadata.get("capabilities")):
+                    self.client.metadata["capabilities"] = fields["client_capabilities"]
+                if ("client_info" in fields
+                        and not self.client.metadata.get("client_info")):
+                    self.client.metadata["client_info"] = fields["client_info"]
+            elif entry.get("dir") == "s2c":
+                result = frame.get("result")
+                meta = result.get("_meta") if isinstance(result, dict) else None
+                info = meta.get(META_SERVER_INFO) if isinstance(meta, dict) else None
+                if isinstance(info, dict):
+                    copied = bounded_copy(info, self.state.limits.max_state_bytes)
+                    if copied is None:
+                        event.metadata["session_metadata_limited"] = True
+                    else:
+                        event.metadata["server_info"] = copied
+                        if not self.server.metadata.get("server_info"):
+                            self.server.metadata["server_info"] = copied
         if loss:
             event.metadata["http_observation_loss"] = True
         if loss or observation.get("uninterpreted"):
@@ -453,6 +493,168 @@ class MCPTraceBuilder:
     def feed(self, entry: dict, *, defer_correlation: bool = False) -> Optional[Event]:
         """Compatibility spelling for ingest_frame()."""
         return self.ingest_frame(entry, defer_correlation=defer_correlation)
+
+    def _client_meta_fields(self, frame: dict) -> dict:
+        """Adapter-stamped per-request metadata (2026-07-28), bounded.
+
+        Every request is self-describing: protocol version, client
+        capabilities and identity live in _meta, not an initialize handshake.
+        Copy only those facts, and never the whole attacker-shaped object.
+        """
+        params = frame.get("params")
+        meta = params.get("_meta") if isinstance(params, dict) else None
+        if not isinstance(meta, dict):
+            return {}
+        out: dict = {}
+        version = meta.get(META_VERSION)
+        if isinstance(version, str) and 0 < len(version) <= 32:
+            out["protocol_version"] = version
+        for key, source in (("client_capabilities", META_CLIENT_CAPS),
+                            ("client_info", META_CLIENT_INFO)):
+            value = meta.get(source)
+            if isinstance(value, dict):
+                copied = bounded_copy(value, self.state.limits.max_state_bytes)
+                if copied is None:
+                    out["session_metadata_limited"] = True
+                else:
+                    out[key] = copied
+        return out
+
+    def _input_request_parts(self, result: dict) -> tuple[list[Part], int, bool]:
+        """Bounded INPUT_REQUEST parts from an MRTR/task inputRequests map."""
+        requests = result.get("inputRequests")
+        if not isinstance(requests, dict):
+            return [], 0, False
+        items = list(requests.items())
+        limited = len(items) > _INPUT_REQUESTS_MAX
+        parts: list[Part] = []
+        for key, request in items[:_INPUT_REQUESTS_MAX]:
+            if (not isinstance(key, str)
+                    or not (0 < len(key) <= self.state.limits.max_name_chars)
+                    or not isinstance(request, dict)):
+                limited = True
+                continue
+            method = request.get("method")
+            if (not isinstance(method, str)
+                    or not (0 < len(method) <= self.state.limits.max_name_chars)):
+                limited = True
+                continue
+            raw_params = request.get("params")
+            params = (None if raw_params is None else
+                      bounded_copy(raw_params, self.state.limits.max_state_bytes))
+            if raw_params is not None and params is None:
+                limited = True
+            parts.append(Part(kind=PartKind.INPUT_REQUEST,
+                              content={"key": key, "method": method,
+                                       "params": params}))
+        return parts, len(items), limited
+
+    def _stamp_task(self, event: Event, params: dict, *, poll: bool = False) -> bool:
+        """Stamp bounded task facts from a Task-shaped object."""
+        task_id = params.get("taskId")
+        if not isinstance(task_id, str) or not (0 < len(task_id) <= MAX_TASK_ID_CHARS):
+            return False
+        event.task_id = task_id
+        event.metadata["task_id"] = task_id
+        if poll:
+            event.metadata["task_poll"] = True
+        status = params.get("status")
+        if isinstance(status, str) and status in TASK_STATUSES:
+            event.metadata["task_status"] = status
+        interval = params.get("pollIntervalMs")
+        if type(interval) is int and interval > 0:
+            event.metadata["task_poll_interval_ms"] = interval
+        elif poll:
+            # A tasks/get body need not repeat the create-time promise.
+            facts = self._tasks.get(task_id) if isinstance(task_id, str) else None
+            if facts and type(facts.get("poll_interval_ms")) is int:
+                event.metadata["task_poll_interval_ms"] = facts["poll_interval_ms"]
+        ttl = params.get("ttlMs")
+        if not (type(ttl) is int and ttl > 0):
+            facts = self._tasks.get(task_id) if isinstance(task_id, str) else None
+            ttl = facts.get("ttl_ms") if facts else None
+        if type(ttl) is int and ttl > 0:
+            event.metadata["task_ttl_ms"] = ttl
+            created = params.get("createdAt")
+            if not isinstance(created, str) or not created:
+                facts = self._tasks.get(task_id) if isinstance(task_id, str) else None
+                created = facts.get("created_at") if facts else None
+            if isinstance(created, str) and 0 < len(created) <= 64:
+                event.metadata["task_created_at"] = created
+        if status == "input_required":
+            parts, count, limited = self._input_request_parts(params)
+            event.parts.extend(parts)
+            event.metadata["interim_result"] = True
+            event.metadata["input_request_count"] = count
+            if limited:
+                event.metadata["input_requests_limited"] = True
+        return True
+
+    def _task_terminal_event(self, params: dict, rid, seq, ts) -> Event:
+        """A terminal task result is the tool's real output: model it as one."""
+        task_id = params.get("taskId")
+        facts = self._tasks.get(task_id) if isinstance(task_id, str) else None
+        origin = facts.get("origin") if facts else None
+        failed = params.get("status") == "failed"
+        output = params.get("error") if failed else params.get("result")
+        event = Event.tool_result(
+            self.server.id,
+            tool_use_id=task_id if isinstance(task_id, str) else str(rid),
+            output=output,
+            is_error=failed, target_id=self.client.id,
+            parent_event_id=origin or self.last_event_id,
+            metadata={"seq": seq, "jsonrpc_id": rid,
+                      "tool_name": facts.get("tool") if facts else None,
+                      "task_id": task_id,
+                      "task_status": "failed" if failed else "completed",
+                      "task_poll": True},
+        )
+        event.timestamp = ts
+        event.task_id = task_id if isinstance(task_id, str) else None
+        if origin is None:
+            event.metadata["task_origin_missing"] = True
+        else:
+            event.metadata["task_origin"] = origin
+        if facts and type(facts.get("ttl_ms")) is int and facts["ttl_ms"] > 0:
+            event.metadata.setdefault("task_ttl_ms", facts["ttl_ms"])
+            if isinstance(facts.get("created_at"), str):
+                event.metadata.setdefault("task_created_at", facts["created_at"])
+        return event
+
+    def _remember_interim(self, tool, event_id: str) -> None:
+        if not isinstance(tool, str):
+            return
+        ids = self._interim.get(tool)
+        if ids is None:
+            if len(self._interim) >= self.state.limits.max_pending:
+                self._interim.popitem(last=False)
+            ids = self._interim[tool] = []
+        ids.append(event_id)
+        del ids[:-_MRTR_MAX_PER_TOOL]
+
+    def _pop_interim(self, tool) -> str | None:
+        ids = self._interim.get(tool) if isinstance(tool, str) else None
+        if not ids:
+            return None
+        origin = ids.pop()
+        if not ids:
+            self._interim.pop(tool, None)
+        return origin
+
+    def _register_task(self, task_id: str, origin, tool, created_at,
+                       ttl_ms, poll_interval_ms=None) -> bool:
+        """Remember a task's originating call. True when the id was reused."""
+        reused = task_id in self._tasks
+        self._tasks.pop(task_id, None)
+        self._tasks[task_id] = {"origin": origin, "tool": tool,
+                                "created_at": created_at,
+                                "ttl_ms": ttl_ms if type(ttl_ms) is int else None,
+                                "poll_interval_ms": (poll_interval_ms
+                                                     if type(poll_interval_ms) is int
+                                                     else None)}
+        while len(self._tasks) > min(self.state.limits.max_pending, MAX_TRACKED_TASKS):
+            self._tasks.popitem(last=False)
+        return reused
 
     def _feed_entry(self, entry: dict) -> None:
         client, server = self.client, self.server
@@ -518,6 +720,27 @@ class MCPTraceBuilder:
                 self.last_event_id = ev.id
                 if rid is not None:
                     self._remember(pending, rid, ev, "tools/call", tool_name=name)
+                responses = params.get("inputResponses")
+                if isinstance(responses, dict):
+                    keys = [k[:self.state.limits.max_name_chars]
+                            for k in list(responses)[:_INPUT_REQUESTS_MAX]
+                            if isinstance(k, str)
+                            and 0 < len(k) <= self.state.limits.max_name_chars]
+                    ev.metadata["input_response_keys"] = keys
+                    # The response values are the egress payload, not a fact:
+                    # keep the frame for the scanner, never copy values into
+                    # metadata.
+                    ev.parts.append(Part(kind=PartKind.JSON, content=frame))
+                    origin = self._pop_interim(name)
+                    if origin is not None:
+                        ev.metadata["mrtr_retry_of"] = origin
+                        while len(self._mrtr_rounds) >= self.state.limits.max_pending:
+                            self._mrtr_rounds.pop(next(iter(self._mrtr_rounds)), None)
+                        round_no = self._mrtr_rounds.get(origin, 1) + 1
+                        self._mrtr_rounds[origin] = round_no
+                        ev.metadata["mrtr_round"] = round_no
+                    else:
+                        ev.metadata["mrtr_correlation_ambiguous"] = True
 
             elif is_notification:
                 ev = Event(
@@ -562,6 +785,21 @@ class MCPTraceBuilder:
                 if rid is not None and "method" in frame:
                     # remember non-call requests so their results can pair too
                     params = frame.get("params")
+                    if (isinstance(method, str) and method in _TASK_METHODS
+                            and isinstance(params, dict)):
+                        task_id = params.get("taskId")
+                        if (isinstance(task_id, str)
+                                and 0 < len(task_id) <= MAX_TASK_ID_CHARS):
+                            ev.metadata["task_id"] = task_id
+                            ev.metadata["task_method"] = method
+                        if method == "tasks/update":
+                            responses = params.get("inputResponses")
+                            if isinstance(responses, dict):
+                                ev.metadata["input_response_keys"] = [
+                                    k[:self.state.limits.max_name_chars]
+                                    for k in list(responses)[:_INPUT_REQUESTS_MAX]
+                                    if isinstance(k, str) and 0 < len(k)
+                                    <= self.state.limits.max_name_chars]
                     cursor = params.get("cursor") if isinstance(params, dict) else None
                     self._remember(pending, rid, ev, method, cursor=cursor if method == "tools/list" else None)
 
@@ -571,6 +809,13 @@ class MCPTraceBuilder:
                 # server-initiated traffic: a request (sampling/createMessage,
                 # roots/list, ping, …) or a notification. Never a response,
                 # so it must not consume the client's pending map.
+                if (method == "notifications/tasks"
+                        and isinstance(frame.get("params"), dict)
+                        and frame["params"].get("status") in ("completed", "failed")):
+                    events.append(self._task_terminal_event(
+                        frame["params"], rid, seq, ts))
+                    self.last_event_id = events[-1].id
+                    return
                 ev = Event(
                     id=_new_id("evt"), timestamp=ts, actor_id=server.id,
                     kind=EventKind.MESSAGE, target_id=client.id,
@@ -581,6 +826,9 @@ class MCPTraceBuilder:
                               "notification": is_notification,
                               "jsonrpc_id": rid},
                 )
+                if (method == "notifications/tasks"
+                        and isinstance(frame.get("params"), dict)):
+                    self._stamp_task(ev, frame["params"], poll=True)
                 events.append(ev)
                 self.last_event_id = ev.id
                 if rid is not None:
@@ -649,6 +897,29 @@ class MCPTraceBuilder:
                     metadata={"seq": seq, "jsonrpc_id": rid,
                               "tool_name": call_name},
                 )
+                if isinstance(result, dict):
+                    result_type = result.get("resultType")
+                    if result_type == "input_required":
+                        parts, count, limited = self._input_request_parts(result)
+                        ev.parts.extend(parts)
+                        ev.metadata["interim_result"] = True
+                        ev.metadata["input_request_count"] = count
+                        if limited:
+                            ev.metadata["input_requests_limited"] = True
+                        self._remember_interim(call_name, ev.id)
+                    elif result_type == "task":
+                        task_id = result.get("taskId")
+                        if (isinstance(task_id, str)
+                                and 0 < len(task_id) <= MAX_TASK_ID_CHARS):
+                            ev.task_id = task_id
+                            ev.metadata["task_id"] = task_id
+                            ev.metadata["task_created"] = True
+                            created_at = ts
+                            if self._register_task(task_id, parent_eid, call_name,
+                                                   created_at, result.get("ttlMs"),
+                                                   result.get("pollIntervalMs")):
+                                ev.metadata["task_id_reused"] = True
+                            self._stamp_task(ev, result)
                 ev.timestamp = ts
                 events.append(ev)
                 self.last_event_id = ev.id
@@ -656,6 +927,13 @@ class MCPTraceBuilder:
             else:
                 # result to a non-call request (initialize, tools/list, …)
                 # or an orphaned response with no matching request
+                if (request.method == "tasks/get" and isinstance(result, dict)
+                        and result.get("status") in ("completed", "failed")):
+                    # A terminal poll carries the request's real result.
+                    ev = self._task_terminal_event(result, rid, seq, ts)
+                    events.append(ev)
+                    self.last_event_id = ev.id
+                    return
                 ev = Event(
                     id=_new_id("evt"), timestamp=ts, actor_id=server.id,
                     kind=EventKind.STATE_CHANGE, target_id=client.id,
@@ -666,6 +944,8 @@ class MCPTraceBuilder:
                               "orphaned": (parent_eid is None and rid is not None
                                            and not self._injected)},
                 )
+                if request.method == "tasks/get" and isinstance(result, dict):
+                    self._stamp_task(ev, result, poll=True)
                 events.append(ev)
                 self.last_event_id = ev.id
 

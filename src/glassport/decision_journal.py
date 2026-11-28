@@ -65,7 +65,12 @@ POLICY_VERSION = "glassport.policy/2"  # opt-in strict blocks missing evidence
 # written under /1 was recorded against a fold in which a refused request
 # *did* enter correlation, so this reader reports it unsupported rather
 # than re-judge it; nothing here says how a /1 reader would read a /2 log.
-DETECTOR_ENGINE_VERSION = "glassport.detectors/3"
+# /4: 2026-07-28 surfaces are modeled. Stateless _meta facts feed the session
+# fold (era, client capabilities, server identity), MRTR inputRequests and
+# task results/inputRequests become findings, and a task's terminal result is
+# a TOOL_RESULT (result-side PII scanning now sees it). A /3 journal cannot be
+# re-judged under these semantics, so it replays as unsupported.
+DETECTOR_ENGINE_VERSION = "glassport.detectors/4"
 
 MODE_OBSERVE = "observe"
 MODE_GATE = "gate"
@@ -105,6 +110,7 @@ NON_ENFORCEABLE = frozenset({
     "analysis_limit",                 # session state bound hit; surface may be partial
                                       # (except the request's own ambiguous id, below)
     "declaration_unavailable",        # no complete declaration to check against
+    "declaration_not_observed",       # stateless session; no catalog in this capture
     "http_observation_unavailable",   # epoch evidence lost/stale/uninterpreted
 })
 

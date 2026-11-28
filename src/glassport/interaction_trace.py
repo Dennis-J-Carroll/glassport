@@ -31,6 +31,10 @@ class PartKind(str, Enum):
     FILE = "file"
     TOOL_USE = "tool_use"
     TOOL_RESULT = "tool_result"
+    # A server request surfaced inside an MRTR result or a task poll. Shape:
+    # {"key": str, "method": str, "params": dict | None}; the payload stays
+    # wire evidence, never explanation text.
+    INPUT_REQUEST = "input_request"
     REASONING = "reasoning"
     ARTIFACT = "artifact"
     ERROR = "error"
