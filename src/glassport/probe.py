@@ -1,15 +1,18 @@
 """
 glassport probe — one command from "server command" to "HTML report".
 
-    glassport probe [--call NAME JSON]... [--log-dir DIR] [--timeout S]
+    glassport probe [--era auto|modern|legacy] [--call NAME JSON]...
+                    [--log-dir DIR] [--timeout S]
                     [--startup-timeout S] [-o out.html] [--json] [--open]
                     -- <server command...>
 
 `wrap` is passive: with no client attached nothing happens. `probe` is the
 missing client. It launches the server behind the real tap (so the session
-log is byte-for-byte what `wrap` would record), drives initialize ->
-notifications/initialized -> tools/list, optionally exercises tools named
-with --call, then runs the detectors and writes the report.
+log is byte-for-byte what `wrap` would record). It negotiates the era first:
+`server/discover` then a stateless `tools/list` on 2026-07-28, or the newest
+advertised legacy version with initialize -> notifications/initialized ->
+tools/list. It optionally exercises tools named with --call, then runs the
+detectors and writes the report.
 
 List-only by default: no tool runs unless you name it with --call.
 
@@ -37,12 +40,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-PROTOCOL_VERSION = "2025-06-18"
+MODERN_VERSION = "2026-07-28"
+LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+PROTOCOL_VERSION = LEGACY_VERSIONS[0]
+DISCOVER_TIMEOUT = 5.0
 _BOOT = ("import sys; sys.path.insert(0, sys.argv.pop(1)); "
          "from glassport.tap import cli; cli()")
 _STDERR_TAIL = 4096
 
-USAGE = ("usage: glassport probe [--call NAME JSON]... [--log-dir DIR] "
+USAGE = ("usage: glassport probe [--era auto|modern|legacy] "
+         "[--call NAME JSON]... [--log-dir DIR] "
          "[--timeout S] [--startup-timeout S] [-o out.html] [--json] [--open] "
          "-- <server command...>")
 
@@ -196,38 +203,180 @@ def _spawn_tap(cmd: list[str], log_dir: Path) -> subprocess.Popen:
     )
 
 
+def _client_meta(version: str) -> dict:
+    """The per-request identity every 2026-07-28 request must carry."""
+    return {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "glassport-probe",
+                                               "version": _version()},
+    }
+
+
 def _drive(client: _Client, calls: list[tuple[str, dict]],
-           startup_timeout: float, timeout: float) -> dict[str, Any]:
-    """Run the handshake. Returns {completed, failed_at, reason}."""
+           startup_timeout: float, timeout: float,
+           era: str = "auto") -> dict[str, Any]:
+    """Negotiate the era and run the handshake.
+
+    auto (default) tries `server/discover` first and falls back to the
+    newest legacy version the server advertises; a stateless-only server is
+    driven without initialize, so it can finish CLEAN instead of INCOMPLETE.
+    """
+    discovered_versions: list[str] = []
+    era_used: Optional[str] = None
+    rid = 0
+
+    def next_id() -> int:
+        nonlocal rid
+        rid += 1
+        return rid
+
     def fail(stage: str, reason: str) -> dict[str, Any]:
-        return {"completed": False, "failed_at": stage, "reason": reason}
+        return {"completed": False, "failed_at": stage, "reason": reason,
+                "era": era_used, "protocol_version": None,
+                "discovered_versions": discovered_versions}
 
-    resp, err = client.request(1, "initialize", {
-        "protocolVersion": PROTOCOL_VERSION,
-        "capabilities": {},
-        # strict servers reject an initialize without clientInfo
-        "clientInfo": {"name": "glassport-probe", "version": _version()},
-    }, startup_timeout)
-    if err or resp is None:
-        return fail("initialize", err or "exited")
-    if "error" in resp:
-        return fail("initialize", "error_response")
-    client.send(_rpc(None, "notifications/initialized"))
+    if era in ("auto", "modern"):
+        resp, err = client.request(next_id(), "server/discover",
+                                   {"_meta": _client_meta(MODERN_VERSION)},
+                                   min(startup_timeout, DISCOVER_TIMEOUT))
+        result = resp.get("result") if isinstance(resp, dict) else None
+        if isinstance(result, dict) and "error" not in resp:
+            versions = result.get("supportedVersions")
+            if not isinstance(versions, list):
+                versions = result.get("protocolVersions")
+            if isinstance(versions, list):
+                discovered_versions = [v for v in versions[:16]
+                                       if isinstance(v, str)
+                                       and 0 < len(v) <= 32]
+            if era == "modern" and MODERN_VERSION not in discovered_versions:
+                return fail("discover", "modern_version_not_advertised")
+            if (not discovered_versions or MODERN_VERSION in discovered_versions):
+                era_used = "modern"
+        elif era == "modern":
+            return fail("discover", err or "error_response")
 
-    resp, err = client.request(2, "tools/list", {}, timeout)
-    if err or resp is None:
-        return fail("tools_list", err or "exited")
-    if "error" in resp:
-        return fail("tools_list", "error_response")
+    version: str
+    declared: list[str] = []
+    if era_used == "modern":
+        version = MODERN_VERSION
+        resp, err = client.request(next_id(), "tools/list",
+                                   {"_meta": _client_meta(MODERN_VERSION)},
+                                   timeout)
+        if err or resp is None:
+            return fail("tools_list", err or "exited")
+        if "error" in resp:
+            return fail("tools_list", "error_response")
+        declared = _declared_names(resp)
+    else:
+        era_used = "legacy"
+        version = next((v for v in LEGACY_VERSIONS if v in discovered_versions),
+                       PROTOCOL_VERSION)
+        resp, err = client.request(next_id(), "initialize", {
+            "protocolVersion": version,
+            "capabilities": {},
+            # strict servers reject an initialize without clientInfo
+            "clientInfo": {"name": "glassport-probe", "version": _version()},
+        }, startup_timeout)
+        if err or resp is None:
+            return fail("initialize", err or "exited")
+        if "error" in resp:
+            return fail("initialize", "error_response")
+        client.send(_rpc(None, "notifications/initialized"))
+        resp, err = client.request(next_id(), "tools/list", {}, timeout)
+        if err or resp is None:
+            return fail("tools_list", err or "exited")
+        if "error" in resp:
+            return fail("tools_list", "error_response")
+        declared = _declared_names(resp)
 
     # A call answered with an error is a complete exchange — whether it
     # *should* have been called is the detectors' question, not ours.
-    for rid, (name, args) in enumerate(calls, start=3):
-        _, err = client.request(rid, "tools/call",
-                                {"name": name, "arguments": args}, timeout)
+    for name, args in calls:
+        params: dict[str, Any] = {"name": name, "arguments": args}
+        if era_used == "modern":
+            params["_meta"] = _client_meta(MODERN_VERSION)
+        _, err = client.request(next_id(), "tools/call", params, timeout)
         if err:
             return fail("call", err)
-    return {"completed": True, "failed_at": None, "reason": None}
+    return {"completed": True, "failed_at": None, "reason": None,
+            "era": era_used, "protocol_version": version,
+            "discovered_versions": discovered_versions,
+            "declared": declared}
+
+
+def _declared_names(response: dict) -> list[str]:
+    """Tool names from a tools/list reply, bounded (handshake fact only)."""
+    result = response.get("result") if isinstance(response, dict) else None
+    tools = result.get("tools") if isinstance(result, dict) else None
+    if not isinstance(tools, list):
+        return []
+    names = []
+    for item in tools[:64]:
+        name = item.get("name") if isinstance(item, dict) else None
+        if isinstance(name, str) and 0 < len(name) <= 128:
+            names.append(name)
+    return names
+
+
+_DECLARATION_METHODS = ("initialize", "tools/list")
+
+
+def _repair_capture_order(lines: list[str]) -> list[str]:
+    """Put a reply back beside its request.
+
+    Passive wrap logs a delivered frame after writing it, so a reply can be
+    recorded before its request or trail traffic sent after it. Move a reply
+    that precedes its request, and a handshake reply that trails later
+    traffic, back beside the request. Unsolicited replies stay put.
+    """
+    parsed: list[tuple[Optional[dict], str]] = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            entry = None
+        parsed.append((entry if isinstance(entry, dict) else None, line))
+
+    request_at: dict = {}
+    for index, (entry, _) in enumerate(parsed):
+        frame = entry.get("frame") if entry else None
+        if (entry is None or entry.get("dir") != "c2s"
+                or not isinstance(frame, dict)
+                or not isinstance(frame.get("method"), str)):
+            continue
+        rid = frame.get("id")
+        if isinstance(rid, (str, int)) and not isinstance(rid, bool):
+            request_at.setdefault(rid, index)
+    moved: dict[int, int] = {}
+    for index, (entry, _) in enumerate(parsed):
+        frame = entry.get("frame") if entry else None
+        if (entry is None or entry.get("dir") != "s2c"
+                or not isinstance(frame, dict)
+                or ("result" not in frame and "error" not in frame)):
+            continue
+        rid = frame.get("id")
+        if not (isinstance(rid, (str, int)) and not isinstance(rid, bool)):
+            continue
+        request_index = request_at.get(rid)
+        if request_index is None or index == request_index + 1:
+            continue
+        method = parsed[request_index][0]["frame"].get("method")
+        if method in _DECLARATION_METHODS or index < request_index:
+            moved[index] = request_index
+    if not moved:
+        return lines
+    by_request: dict[int, list[int]] = {}
+    for response_index, request_index in moved.items():
+        by_request.setdefault(request_index, []).append(response_index)
+    repaired: list[str] = []
+    for index, (_, line) in enumerate(parsed):
+        if index in moved:
+            continue
+        repaired.append(line)
+        for response_index in by_request.get(index, []):
+            repaired.append(parsed[response_index][1])
+    return repaired
 
 
 def _version() -> str:
@@ -267,14 +416,15 @@ def _log_proves_launch(log_path: Optional[Path]) -> bool:
 
 def probe(cmd: list[str], calls: Optional[list[tuple[str, dict]]] = None,
           log_dir: Optional[Path] = None, out_path: Optional[Path] = None,
-          startup_timeout: float = 60.0, timeout: float = 15.0) -> ProbeResult:
+          startup_timeout: float = 60.0, timeout: float = 15.0,
+          era: str = "auto") -> ProbeResult:
     """Drive `cmd` through the tap, analyze the session, write the report.
 
     startup_timeout bounds `initialize` (a first-run npx download fetches the
     package before the server can answer); timeout bounds each later step.
     """
     from glassport import detectors
-    from glassport.adapters.mcp_session import from_mcp_session_file
+    from glassport.adapters.mcp_session import from_mcp_session, from_mcp_session_file
     from glassport.interaction_trace import AnnotationKind
     from glassport.report import render_html
     from glassport.tap import DEFAULT_LOG_DIR
@@ -285,14 +435,18 @@ def probe(cmd: list[str], calls: Optional[list[tuple[str, dict]]] = None,
     proc = _spawn_tap(cmd, log_dir)
     client = _Client(proc)
     try:
-        handshake = _drive(client, list(calls or []), startup_timeout, timeout)
+        handshake = _drive(client, list(calls or []), startup_timeout, timeout,
+                           era)
     finally:
         client.shutdown()
 
     # the tap exits 127 when the server binary is missing: nothing ever ran
     if not handshake["completed"] and handshake["failed_at"] == "initialize" \
             and handshake["reason"] == "exited" and proc.returncode == 127:
-        handshake["failed_at"] = "spawn"
+        # No protocol was negotiated. Keep the pre-modern spawn-failure JSON
+        # contract; era and version fields would imply facts we never learned.
+        handshake = {"completed": False, "failed_at": "spawn",
+                     "reason": "exited"}
 
     stderr_tail = "".join(client.stderr)[-_STDERR_TAIL:]
     log_path = _find_log(log_dir, proc.pid)
@@ -307,12 +461,23 @@ def probe(cmd: list[str], calls: Optional[list[tuple[str, dict]]] = None,
             result.exit_code = 3
         return result   # otherwise exit_code 2: nothing to analyze
 
-    trace = from_mcp_session_file(log_path, server_name=Path(cmd[0]).name)
+    server_name = Path(cmd[0]).name
+    trace = from_mcp_session_file(log_path, server_name=server_name)
     trace.metadata["handshake"] = handshake
     # INFO annotations never drive the report's verdict; the exit code
     # must agree with the headline
     found = [a for a in detectors.annotate(trace)
              if a.kind != AnnotationKind.INFO]
+    # Passive wrap logs a forwarded frame after writing it, so a reply can be
+    # logged out of causal order. Repair our own capture before reporting a
+    # gap or an orphan the wire does not support.
+    if handshake["completed"] and handshake.get("declared"):
+        repaired = _repair_capture_order(
+            log_path.read_text(encoding="utf-8", errors="replace").splitlines())
+        trace = from_mcp_session(repaired, server_name=server_name)
+        trace.metadata["handshake"] = handshake
+        found = [a for a in detectors.annotate(trace)
+                 if a.kind != AnnotationKind.INFO]
 
     report_path = Path(out_path) if out_path else log_path.with_suffix(".html")
     report_path.write_text(render_html(trace, source_name=log_path.name),
@@ -458,7 +623,10 @@ def _render_text(res: ProbeResult) -> str:
     hs = res.handshake
     lines = []
     if hs["completed"]:
-        lines.append(f"handshake: complete · {len(res.declared_tools)} tool(s) "
+        prefix = "handshake: complete · "
+        if hs.get("era") == "modern":
+            prefix += f"stateless ({hs.get('protocol_version') or '?'}) · "
+        lines.append(prefix + f"{len(res.declared_tools)} tool(s) "
                      f"declared · {len(res.called_tools)} called")
     else:
         stage = hs["failed_at"]
@@ -510,6 +678,7 @@ def main(argv: list[str]) -> int:
     log_dir: Optional[Path] = None
     out: Optional[Path] = None
     as_json = do_open = False
+    era = "auto"
     timeouts = {"--timeout": 15.0, "--startup-timeout": 60.0}
     i = 0
     try:
@@ -527,6 +696,10 @@ def main(argv: list[str]) -> int:
                 timeouts[a] = float(opts[i + 1])
                 if timeouts[a] <= 0:
                     raise ValueError(f"{a} must be positive")
+            elif a == "--era":
+                era = opts[i + 1]
+                if era not in ("auto", "modern", "legacy"):
+                    raise ValueError("--era must be auto, modern or legacy")
             elif a == "--log-dir":
                 log_dir = Path(opts[i + 1])
             elif a == "-o":
@@ -549,7 +722,7 @@ def main(argv: list[str]) -> int:
 
     res = probe(cmd, calls=calls, log_dir=log_dir, out_path=out,
                 startup_timeout=timeouts["--startup-timeout"],
-                timeout=timeouts["--timeout"])
+                timeout=timeouts["--timeout"], era=era)
     if res.report_path is None:
         print("probe: no session log was written; nothing to analyze",
               file=sys.stderr)

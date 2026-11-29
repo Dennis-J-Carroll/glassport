@@ -56,6 +56,17 @@ SERVER_REQUEST_CAPABILITY = {
 }
 ALWAYS_ALLOWED_SERVER_REQUESTS = {"ping"}
 
+TERMINAL_TASK_STATUSES = frozenset({"completed", "cancelled", "failed"})
+
+# Elicitation field names that ask a human for a credential. Matched against
+# schema property names only — never against user-supplied values, which are
+# scanned separately as an egress channel.
+_CREDENTIAL_FIELD = re.compile(
+    r"(?i)^[\w.-]*(pass(word|phrase)?|passwd|secret|token|api[_-]?key|"
+    r"access[_-]?key|private[_-]?key|credential|otp|one[_-]?time|pin|"
+    r"seed[_-]?phrase|recovery[_-]?code|client[_-]?secret)[\w.-]*$"
+)
+
 _JSON_TYPES = {
     "string": str,
     "boolean": bool,
@@ -189,6 +200,41 @@ def _list_result_names(event: Event) -> Optional[set[str]]:
     """Tool names in a tools/list response event, or None if not one."""
     tools = tool_declaration(event)
     return {t["name"] for t in tools} if tools is not None else None
+
+
+def _json_frame(event: Event) -> dict:
+    """The JSON part of an event, if it carries one (never a TOOL_RESULT part)."""
+    for part in event.parts:
+        if part.kind == PartKind.JSON and isinstance(part.content, dict):
+            return part.content
+    return {}
+
+
+def requested_field_names(params: Any, limit: int = 8) -> list[str]:
+    """Declared elicitation field names, bounded and structural only."""
+    if not isinstance(params, dict):
+        return []
+    schema = params.get("requestedSchema")
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict):
+        return []
+    return [name[:64] for name in list(props)[:limit] if isinstance(name, str)]
+
+
+def credential_schema_fields(params: Any, limit: int = 8) -> list[str]:
+    """Field names that ask for a credential; empty when nothing matches."""
+    return [name for name in requested_field_names(params, limit)
+            if _CREDENTIAL_FIELD.search(name.strip())]
+
+
+def tasks_capable(client_capabilities: Any) -> bool:
+    """Whether the client declared the tasks extension capability."""
+    if not isinstance(client_capabilities, dict):
+        return False
+    extensions = client_capabilities.get("extensions")
+    if not isinstance(extensions, dict):
+        return False
+    return extensions.get("io.modelcontextprotocol/tasks") is not None
 
 
 def context_violations(trace: InteractionTrace) -> list[Annotation]:
@@ -1476,6 +1522,61 @@ def _exfiltration_for_event(e: Event, declared: set[str],
     `patterns` optionally pins the scan to a frozen pattern set instead of the
     live registry (see snapshot_pii_patterns); None keeps today's behavior."""
     out: list[Annotation] = []
+    # An MRTR retry or tasks/update answers a server request by carrying human
+    # input back over the wire. That is a new egress channel: scan the values,
+    # keep only the key and a non-reversible redaction in the finding.
+    if isinstance(e.metadata.get("input_response_keys"), list):
+        frame = _json_frame(e)
+        params = frame.get("params") if isinstance(frame, dict) else None
+        responses = params.get("inputResponses") if isinstance(params, dict) else None
+        if isinstance(responses, dict):
+            scanned_bytes = 0
+            limited = False
+            for key, response in responses.items():
+                if not isinstance(key, str):
+                    limited = True
+                    continue
+                if scanned_bytes == MAX_SCAN_BYTES:
+                    limited = True
+                    break
+                # Metadata retains only 64 keys, but every wire value gets a
+                # chance to be scanned within one cumulative byte budget.
+                chunks: list[str] = []
+                for chunk in json.JSONEncoder(ensure_ascii=False, default=str).iterencode(response):
+                    remaining = MAX_SCAN_BYTES - scanned_bytes
+                    # An encoded JSON string can be one giant chunk. Slice
+                    # before UTF-8 encoding so the byte-budget check does not
+                    # allocate another giant copy of that chunk.
+                    fragment = chunk[:remaining] if len(chunk) > remaining else chunk
+                    raw = fragment.encode("utf-8")
+                    if len(chunk) > remaining or len(raw) > remaining:
+                        prefix = raw[:remaining].decode("utf-8", "ignore")
+                        chunks.append(prefix)
+                        scanned_bytes += len(prefix.encode("utf-8"))
+                        limited = True
+                        break
+                    chunks.append(chunk)
+                    scanned_bytes += len(raw)
+                blob = "".join(chunks)
+                for pat, value in _scan_pii(blob, patterns):
+                    # A credential is severity 3; ordinary PII the human chose
+                    # to provide stays at the "should not happen" tier.
+                    severity = 3 if pat.severity >= 3 else 2
+                    out.append(_ann(
+                        e, AnnotationKind.DIVERGENCE, "input_response_sensitive",
+                        f"input response '{key[:64]}' carries {pat.description}: "
+                        f"{_redact(value, pat.category)}",
+                        severity=severity,
+                        category=HallucinationCategory.HUMAN_INTERACTION,
+                        pii_category=pat.category, response_key=key[:64]))
+                if limited:
+                    break
+            if limited:
+                out.append(_ann(
+                    e, AnnotationKind.ANOMALY, "analysis_limit",
+                    "input response scan hit its byte limit; analysis may be incomplete",
+                    severity=1, reason="input_response_scan",
+                    max_scan_bytes=MAX_SCAN_BYTES, scanned_bytes=scanned_bytes))
     if e.kind == EventKind.TOOL_CALL:
         for name, args in _tool_call_parts(e):
             blob = json.dumps(args, ensure_ascii=False, default=str)
@@ -1537,8 +1638,37 @@ def _exfiltration_for_event(e: Event, declared: set[str],
     return out
 
 
-DETECTORS = [fabricated_calls, context_violations, gate_actions, semantic_taint,
-             data_exfiltration]
+def _streaming_pass(detector, trace) -> list[Annotation]:
+    """Replay one streaming detector over a completed trace.
+
+    Used by the batch entry points for surfaces that need session-order
+    state (an interim round, a task's first status). The detector is the
+    same class the live engine runs, so batch and streaming cannot drift.
+    """
+    from glassport.session import SessionState
+    state = SessionState()
+    out: list[Annotation] = []
+    for event in trace.events:
+        state.observe(event)
+        out.extend(detector.on_event(event, state))
+    out.extend(detector.finish(state))
+    return out
+
+
+def input_requests(trace) -> list[Annotation]:
+    """Server input requests delivered inside results (MRTR)."""
+    from glassport.incremental import InputRequestsDetector
+    return _streaming_pass(InputRequestsDetector(), trace)
+
+
+def task_lifecycle(trace) -> list[Annotation]:
+    """Tasks-extension capability, identity and status anomalies."""
+    from glassport.incremental import TaskLifecycleDetector
+    return _streaming_pass(TaskLifecycleDetector(), trace)
+
+
+DETECTORS = [fabricated_calls, context_violations, input_requests,
+             task_lifecycle, gate_actions, semantic_taint, data_exfiltration]
 _DEFAULT_DETECTORS = tuple(DETECTORS)
 
 

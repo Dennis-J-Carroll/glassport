@@ -650,7 +650,9 @@ class TestMalformedArtifacts(JournalCase):
         journal = dj.DecisionJournal(self.root / 'dec5', observer)
         lease = observer.begin('POST', [])
         obs = lease.record('c2s', wire(id=1, method='initialize', params={}))
-        journal.record_intent(lease.context.epoch, obs)
+        intent = journal.record_intent(lease.context.epoch, obs)
+        journal.record_delivery(intent, dj.OUTCOME_SENT,
+                                code='upstream_response', status=200)
         epoch = lease.context.epoch
         lease.release()
         journal.close()
@@ -664,6 +666,58 @@ class TestMalformedArtifacts(JournalCase):
 
 
 class TestDeliveryValidation(JournalCase):
+    def test_missing_terminal_delivery_is_incomplete(self):
+        lease = self.session()
+        self.observed(lease, wire(id=4, method='tools/call',
+                                  params={'name': 'search', 'arguments': {}}))
+        epoch = lease.context.epoch
+        lease.release()
+        self.journal.close()
+        path = self.journal.path_for(epoch)
+        path.write_bytes(b''.join(path.read_bytes().splitlines(keepends=True)[:-1]))
+
+        result = self.verify(lease)
+        self.assertEqual(result.status, 'incomplete')
+        self.assertEqual(result.reasons, ['delivery_missing'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = tap.main(['replay-decisions', str(path), '--wire',
+                             str(self.wire_path(epoch)), '--json'])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out.getvalue())['status'], 'incomplete')
+
+    def test_duplicate_terminal_delivery_is_divergent(self):
+        lease = self.session()
+        self.observed(lease, wire(id=4, method='tools/call',
+                                  params={'name': 'search', 'arguments': {}}))
+        epoch = lease.context.epoch
+        lease.release()
+        self.journal.close()
+        path = self.journal.path_for(epoch)
+        records = self.journal_lines(epoch)
+        duplicate = dict(records[-1], n=records[-1]['n'] + 1)
+        rewrite_chained(path, records + [duplicate])
+
+        result = self.verify(lease)
+        self.assertEqual(result.status, 'divergent')
+        self.assertEqual(result.reasons, ['delivery_duplicate_or_orphaned'])
+
+    def test_orphaned_terminal_delivery_is_divergent(self):
+        lease = self.session()
+        self.observed(lease, wire(id=4, method='tools/call',
+                                  params={'name': 'search', 'arguments': {}}))
+        epoch = lease.context.epoch
+        lease.release()
+        self.journal.close()
+        path = self.journal.path_for(epoch)
+        records = self.journal_lines(epoch)
+        records[-1]['intent'] = -1
+        rewrite_chained(path, records)
+
+        result = self.verify(lease)
+        self.assertEqual(result.status, 'divergent')
+        self.assertEqual(result.reasons, ['delivery_duplicate_or_orphaned'])
+
     def test_out_of_vocabulary_outcome_code_and_status_are_replaced(self):
         lease = self.session()
         obs = lease.record('c2s', wire(id=4, method='tools/list'))
@@ -928,7 +982,9 @@ class TestCLISurface(unittest.TestCase):
         journal = dj.DecisionJournal(self.root / 'decisions', observer)
         lease = observer.begin('POST', [])
         obs = lease.record('c2s', wire(id=1, method='initialize', params={}))
-        journal.record_intent(lease.context.epoch, obs)
+        intent = journal.record_intent(lease.context.epoch, obs)
+        journal.record_delivery(intent, dj.OUTCOME_SENT,
+                                code='upstream_response', status=200)
         epoch = lease.context.epoch
         lease.release()
         journal.close()

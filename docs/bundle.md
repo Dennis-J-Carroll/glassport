@@ -54,9 +54,14 @@ future schemas change the `schema` value rather than silently redefining one.
 | `delivery[]` | One row per recorded delivery: epoch, intent and delivery ordinals, wire sequence and exact wire-line digest from the intent, outcome, code, evidence level. |
 | `limits[]` | Named limitations from `compute_limits`. A signed raw bundle omits `no_signature`. |
 
-Detector engine `glassport.detectors/3` adds in-session tool-definition
-mutation, live declaration poisoning, and bounded base64/base64url argument
-rescanning. Replay refuses a `/2` journal as `unsupported` with
+Detector engine `/4` added the 2026-07-28 surfaces:
+stateless per-request `_meta`, multi-round-trip input requests and responses,
+and the tasks extension. A task's terminal result is analyzed as a
+`TOOL_RESULT`, so result-side PII findings can appear on captures that
+predate that engine. Current engine `glassport.detectors/5` scans all
+`inputResponses` values within a cumulative byte budget, reporting
+`analysis_limit` when any value remains unscanned. Replay refuses `/3` and
+`/4` journals as `unsupported` with
 `profile_mismatch_detector_engine` (bundle verify exit `2`), rather than
 claiming different findings are a divergence. Stable finding IDs change with
 the engine string. Encoded scanning is analysis-only and finding-only: it

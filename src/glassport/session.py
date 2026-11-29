@@ -1,6 +1,7 @@
 """Bounded, replayable session facts. No annotations or forwarding decisions."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -44,6 +45,23 @@ def event_frame(event: Event) -> dict:
 
 _LIST_CHANGED = "notifications/tools/list_changed"
 
+# Protocol era facts. 2026-07-28 removed the initialize handshake and made
+# every request self-describing in _meta; anything older is the legacy wire.
+MODERN_VERSION = "2026-07-28"
+LEGACY_VERSIONS = frozenset({"2025-03-26", "2025-06-18", "2025-11-25"})
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
+META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
+META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
+TASK_STATUSES = frozenset({"working", "input_required", "completed",
+                           "cancelled", "failed"})
+TERMINAL_TASK_STATUSES = frozenset({"completed", "cancelled", "failed"})
+# Fixed caps, not SessionLimits fields: limits are serialized into traces and
+# replay inputs, and adding a field there would change existing captures.
+MAX_TRACKED_TASKS = 1024
+MAX_TASK_ID_CHARS = 1024
+
 
 def _wire_seconds(timestamp) -> float | None:
     """Epoch seconds of an ISO 8601 wire timestamp with a zone, else None.
@@ -75,9 +93,25 @@ class SessionState:
         self.initialized = False
         self.initialize_seen = False
         self.tools_list_requested = False
+        # "legacy" | "modern" | None (unknown). None must stay unknown: a
+        # missing version is not evidence that a session is legacy.
+        self.protocol_era: str | None = None
+        self.protocol_version: str | None = None
+        self.modern_request_seen = False
+        # Session usable for analysis: legacy = notifications/initialized;
+        # modern = a request carrying 2026-07-28 _meta (no handshake exists).
+        self.ready = False
+        self.client_info: dict | None = None
         self.client_capabilities: dict | None = None
         self.server_capabilities: dict | None = None
         self.server_info: dict | None = None
+        self.server_supported_versions: list[str] | None = None
+        # Bounded task facts and outstanding MRTR requests (see the adapters
+        # for wire-shape normalization; these are facts, not evidence).
+        self.tasks: OrderedDict[str, dict] = OrderedDict()
+        # interim event id -> {"count": int, "task_id": str | None}
+        self.mrtr_pending: OrderedDict[str, dict] = OrderedDict()
+        self.mrtr_rounds: dict[str, int] = {}
         self.surface: frozenset[str] | None = None
         self.first_surface: frozenset[str] | None = None
         self.tool_defs: dict[str, dict] = {}
@@ -140,6 +174,133 @@ class SessionState:
             self.limit_reasons.add("tool_declaration")
         return result
 
+    def _note_version(self, version) -> None:
+        """Fold one claimed protocol version. Modern wins over legacy: a whole
+        session is stateless if any request proves the modern era."""
+        if not isinstance(version, str) or not (0 < len(version) <= 32):
+            return
+        if version == MODERN_VERSION:
+            self.protocol_era = "modern"
+            self.modern_request_seen = True
+            self.protocol_version = version
+            self.ready = True
+        elif version in LEGACY_VERSIONS:
+            if self.protocol_era is None:
+                self.protocol_era = "legacy"
+                self.protocol_version = version
+            elif self.protocol_era == "legacy":
+                self.protocol_version = version
+
+    def _note_metadata(self, event: Event) -> None:
+        """Fold adapter-stamped protocol facts (never raw peer payloads)."""
+        md = event.metadata
+        self._note_version(md.get("protocol_version"))
+        caps = md.get("client_capabilities")
+        if isinstance(caps, dict) and self.client_capabilities is None:
+            self.client_capabilities = self._dict(caps)
+        info = md.get("client_info")
+        if isinstance(info, dict) and self.client_info is None:
+            self.client_info = self._dict(info)
+        self._note_mrtr(event)
+        self._note_task(event)
+
+    def _note_mrtr(self, event: Event) -> None:
+        md = event.metadata
+        if md.get("interim_result") is True:
+            count = md.get("input_request_count")
+            if type(count) is int and count > 0:
+                if len(self.mrtr_pending) >= self.limits.max_pending:
+                    self.mrtr_pending.popitem(last=False)
+                    self.limit_reasons.add("mrtr_requests")
+                task_id = md.get("task_id")
+                self.mrtr_pending[event.id] = {
+                    "count": count,
+                    "task_id": task_id if isinstance(task_id, str) else None}
+            call = event.parent_event_id
+            if isinstance(call, str):
+                stamped = md.get("mrtr_round")
+                rounds = (stamped if type(stamped) is int and stamped > 0
+                          else self.mrtr_rounds.get(call, 0) + 1)
+                self.mrtr_rounds[call] = rounds
+                while len(self.mrtr_rounds) > self.limits.max_pending:
+                    self.mrtr_rounds.pop(next(iter(self.mrtr_rounds)))
+        if "input_response_keys" in md:
+            origin = md.get("mrtr_retry_of")
+            if isinstance(origin, str):
+                self.mrtr_pending.pop(origin, None)
+            elif md.get("mrtr_correlation_deferred") is True:
+                # Live gate has not yet admitted this retry. Builder resolves
+                # the pending interim only after commit_correlation().
+                pass
+            elif md.get("task_method") == "tasks/update":
+                # A task's input_required snapshot is answered by tasks/update,
+                # not a retry of the original call. Retire the oldest snapshot
+                # for this task; an unmatched update still records the limit.
+                task_id = md.get("task_id")
+                answered = None
+                for key, info in list(self.mrtr_pending.items()):
+                    if info.get("task_id") == task_id:
+                        answered = key
+                        break
+                if answered is not None:
+                    self.mrtr_pending.pop(answered, None)
+                elif md.get("input_response_keys"):
+                    self.limit_reasons.add("mrtr_correlation")
+            elif md.get("input_response_keys"):
+                # A retry answered something, but no interim result could be
+                # tied to it. Record the limit; never invent the linkage.
+                self.limit_reasons.add("mrtr_correlation")
+
+    def _note_task(self, event: Event) -> None:
+        md = event.metadata
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str) or not (0 < len(task_id) <= MAX_TASK_ID_CHARS):
+            return
+        facts = self.tasks.get(task_id)
+        if facts is None:
+            if len(self.tasks) >= MAX_TRACKED_TASKS:
+                self.tasks.popitem(last=False)
+                self.limit_reasons.add("task_state")
+            facts = {"status": None, "origins": [], "polls": 0,
+                     "terminal_seen": False}
+            self.tasks[task_id] = facts
+        origin = md.get("task_origin")
+        if isinstance(origin, str) and origin not in facts["origins"]:
+            facts["origins"].append(origin)
+        status = md.get("task_status")
+        if status in TASK_STATUSES:
+            facts["status"] = status
+            facts["terminal_seen"] = status in TERMINAL_TASK_STATUSES
+        if md.get("task_poll") is True:
+            facts["polls"] += 1
+
+    def _note_result(self, event: Event, result: dict) -> None:
+        """Identity and version facts carried by a modern result."""
+        meta = result.get("_meta")
+        if isinstance(meta, dict):
+            info = meta.get(META_SERVER_INFO)
+            if isinstance(info, dict) and self.server_info is None:
+                self.server_info = self._dict(info)
+        md = event.metadata
+        if md.get("method_replied_to") == "<server/discover>":
+            caps = result.get("capabilities")
+            if isinstance(caps, dict):
+                self.server_capabilities = self._dict(caps)
+            info = result.get("serverInfo")
+            if isinstance(info, dict):
+                self.server_info = self._dict(info)
+            versions = result.get("supportedVersions")
+            if not isinstance(versions, list):
+                versions = result.get("protocolVersions")
+            if isinstance(versions, list):
+                clean = [v for v in versions[:16]
+                         if isinstance(v, str) and 0 < len(v) <= 32]
+                if clean:
+                    self.server_supported_versions = clean
+                    # An advertisement describes support, not the negotiated
+                    # version. The request's _meta supplies that claim.
+            self.ready = True
+
     def _unknown_surface(self):
         self.surface = None
         self.tool_defs = {}
@@ -194,11 +355,15 @@ class SessionState:
         if md.get("http_observation_loss") is True:
             self.__init__(self.limits)
             return
+        self._note_metadata(event)
         if md.get("session_metadata_limited"):
             self.limit_reasons.add("session_metadata")
         if md.get("correlation_saturated"):
             self.limit_reasons.add("request_correlation_saturated")
         frame = event_frame(event)
+        result = frame.get("result") if isinstance(frame, dict) else None
+        if isinstance(result, dict):
+            self._note_result(event, result)
         if md.get("declaration_correlation_lost"):
             self._cancel_pending_declaration()
         if not self.current_at(event.timestamp):
@@ -214,9 +379,13 @@ class SessionState:
             method = md.get("method")
             if method == "notifications/initialized":
                 self.initialized = True
+                self.ready = True
             elif method == "initialize":
                 self.initialize_seen = True
                 params = frame.get("params")
+                if isinstance(params, dict):
+                    self._note_version(params.get("protocolVersion"))
+                    self.client_info = self._dict(params.get("clientInfo"))
                 self.client_capabilities = self._dict(params.get("capabilities", {})) \
                     if isinstance(params, dict) else None
             elif method == "tools/list":
