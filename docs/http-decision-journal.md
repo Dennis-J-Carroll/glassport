@@ -154,8 +154,8 @@ Two comparable intents with the same `event_seq` are `unsupported` with
 
 | Status | Meaning | Exit |
 |---|---|---:|
-| `equivalent` | every compared record reproduced its action and finding digest | 0 |
-| `divergent` | at least one record did not | 1 |
+| `equivalent` | every compared record reproduced its action and finding digest, and every intent has one terminal delivery | 0 |
+| `divergent` | at least one record differed, or delivery records are duplicate or orphaned | 1 |
 | `incomplete` | preconditions held, but the recording or the evidence was partial | 1 |
 | `unsupported` | a precondition failed; nothing was compared | 1 |
 
@@ -166,7 +166,7 @@ with duplicate comparable intents. A repeated *identical* profile is a benign
 resume marker, not a conflict.
 
 Incomplete: a non-reproducible pattern profile, a journal truncated by its own
-record bound, wire evidence missing for a recorded decision, or a
+record bound, missing terminal delivery, wire evidence missing for a recorded decision, or a
 **recorded fault** — a detector that raised during the original pass. A recorded
 fault is never re-executed and compared: whether detectors raise identically
 twice is not something this tool will assume. Conversely, a fault that appears
@@ -192,12 +192,13 @@ the text output prints both values. The analyzer's version is a property of
 the reader; it is not written into a log the reader merely opens, and opening
 a log with a newer glassport does not upgrade what the log recorded.
 
-The current engine is `glassport.detectors/4`. It adds the 2026-07-28 surfaces:
+Engine `/4` added the 2026-07-28 surfaces:
 stateless per-request `_meta` (era, client capabilities, server identity),
 multi-round-trip `inputRequests`/`inputResponses`, and the tasks extension
-(including a task's terminal result as a `TOOL_RESULT`). A `/3` journal
-replays as `unsupported` (`profile_mismatch_detector_engine`), because result
-and input-request semantics changed.
+(including a task's terminal result as a `TOOL_RESULT`). Current engine
+`glassport.detectors/5` scans every `inputResponses` value within one byte
+budget and reports `analysis_limit` when scanning is incomplete. `/3` and
+`/4` journals replay as `unsupported` (`profile_mismatch_detector_engine`).
 
 The `/2` fold differed from `/1` in how a gate's own actions enter correlation:
 

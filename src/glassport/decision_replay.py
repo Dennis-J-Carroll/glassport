@@ -23,8 +23,9 @@ preconditions:
 
 Where a precondition fails the run is ``unsupported``; where the recording
 itself was partial — a detector fault captured during the original pass, a
-record dropped by the journal's per-epoch bound, or wire evidence missing for a
-recorded decision — the run is ``incomplete``. A recorded fault is *never*
+record dropped by the journal's per-epoch bound, a missing terminal delivery,
+or wire evidence missing for a recorded decision — the run is ``incomplete``.
+A recorded fault is *never*
 re-executed and compared: whether detectors raise identically twice is not a
 fact this module is willing to assume.
 
@@ -344,6 +345,38 @@ def verify_journal(journal_path, wire_path, *, patterns=None) -> ReplayResult:
     if not result.compared and result.status == STATUS_EQUIVALENT:
         result.status = STATUS_INCOMPLETE
         result.reasons.append("no_comparable_records")
+    if result.status == STATUS_EQUIVALENT:
+        # A valid hash-chain prefix does not prove the final delivery record
+        # was retained. Analysis and delivery are separate facts, but an
+        # overall replay verdict cannot claim complete equivalence without
+        # exactly one terminal delivery for each recorded intent.
+        intent_positions = {record.get("n"): index
+                            for index, record in enumerate(journal)
+                            if record.get("kind") == "intent"
+                            and type(record.get("n")) is int}
+        if len(intent_positions) != len(intents):
+            result.status = STATUS_DIVERGENT
+            result.reasons.append("journal_intent_number_invalid")
+        else:
+            counts = {number: 0 for number in intent_positions}
+            invalid_delivery = False
+            for index, record in enumerate(journal):
+                if record.get("kind") != "delivery":
+                    continue
+                number = record.get("intent")
+                if (type(number) is not int or number not in counts
+                        or index <= intent_positions[number]
+                        or record.get("outcome") not in dj.DELIVERY_OUTCOMES
+                        or record.get("code") not in dj.DELIVERY_CODES):
+                    invalid_delivery = True
+                else:
+                    counts[number] += 1
+            if invalid_delivery or any(count > 1 for count in counts.values()):
+                result.status = STATUS_DIVERGENT
+                result.reasons.append("delivery_duplicate_or_orphaned")
+            elif any(count == 0 for count in counts.values()):
+                result.status = STATUS_INCOMPLETE
+                result.reasons.append("delivery_missing")
     return result
 
 

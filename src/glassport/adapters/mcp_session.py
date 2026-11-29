@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 from collections import OrderedDict
 from dataclasses import asdict, dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -60,6 +61,7 @@ from glassport.session import (MAX_TASK_ID_CHARS, MAX_TRACKED_TASKS,
 # an unbounded map is a server-controlled memory and CPU channel.
 _INPUT_REQUESTS_MAX = 64
 _MRTR_MAX_PER_TOOL = 8
+_MRTR_MATCH_KEYS_MAX = 256
 _TASK_METHODS = frozenset({"tasks/get", "tasks/update", "tasks/cancel"})
 
 
@@ -91,6 +93,13 @@ class _PendingRequest:
     tool_name: str | None = None
     cursor: str | None = None
     generation: int | None = None
+
+
+@dataclass(frozen=True)
+class _InterimResult:
+    event_id: str
+    keys: frozenset[str]
+    round: int
 
 
 @dataclass(frozen=True)
@@ -169,8 +178,9 @@ class MCPTraceBuilder:
         self._admission = _APPLY
         self._injected = False
         # MRTR/tasks facts: bounded correlation state, never evidence.
-        self._interim: OrderedDict[str, list[str]] = OrderedDict()
+        self._interim: OrderedDict[str, list[_InterimResult]] = OrderedDict()
         self._mrtr_rounds: dict[str, int] = {}
+        self._mrtr_reservation: tuple[Event, str, _InterimResult] | None = None
         self._tasks: OrderedDict[str, dict] = OrderedDict()
         # Opaque HTTP exchange of the entry being folded (stateless scopes).
         self._exchange: Optional[str] = None
@@ -341,6 +351,10 @@ class MCPTraceBuilder:
         if plan is None:
             return False
         self._apply_correlation(plan)
+        if self._mrtr_reservation is not None:
+            event, tool, interim = self._mrtr_reservation
+            self._mrtr_reservation = None
+            self._link_interim(event, tool, interim)
         return True
 
     def discard_correlation(self) -> bool:
@@ -349,6 +363,7 @@ class MCPTraceBuilder:
         correlation (and never displaces or quarantines a real one). True
         when there was a reservation to discard."""
         plan, self._reservation = self._reservation, None
+        self._mrtr_reservation = None
         if plan is None:
             return False
         self._note_blocked(plan)
@@ -405,6 +420,7 @@ class MCPTraceBuilder:
         # A reservation can only survive here if the previous fold faulted
         # between planning and resolution; never apply a half-made plan.
         self._reservation = None
+        self._mrtr_reservation = None
         observation = entry.get("http_observation")
         observation = observation if isinstance(observation, dict) else {}
         gate = entry.get("gate") if isinstance(entry.get("gate"), dict) else {}
@@ -438,6 +454,7 @@ class MCPTraceBuilder:
             self.server.metadata.clear()
             self._interim.clear()
             self._mrtr_rounds.clear()
+            self._mrtr_reservation = None
             self._tasks.clear()
         before = len(self.events)
         self._feed_entry(entry)
@@ -621,25 +638,42 @@ class MCPTraceBuilder:
                 event.metadata.setdefault("task_created_at", facts["created_at"])
         return event
 
-    def _remember_interim(self, tool, event_id: str) -> None:
-        if not isinstance(tool, str):
+    def _remember_interim(self, tool, event_id: str,
+                          parts: list[Part], round_no: int, limited: bool) -> None:
+        keys = frozenset(part.content["key"] for part in parts
+                         if part.kind == PartKind.INPUT_REQUEST)
+        if not isinstance(tool, str) or not keys or limited:
             return
         ids = self._interim.get(tool)
         if ids is None:
             if len(self._interim) >= self.state.limits.max_pending:
                 self._interim.popitem(last=False)
             ids = self._interim[tool] = []
-        ids.append(event_id)
+        ids.append(_InterimResult(event_id, keys, round_no))
         del ids[:-_MRTR_MAX_PER_TOOL]
 
-    def _pop_interim(self, tool) -> str | None:
+    def _match_interim(self, tool, keys: list[str]) -> _InterimResult | None:
         ids = self._interim.get(tool) if isinstance(tool, str) else None
-        if not ids:
+        if not ids or not keys:
             return None
-        origin = ids.pop()
+        answered = frozenset(keys)
+        matches = [item for item in ids if answered & item.keys]
+        return matches[0] if len(matches) == 1 else None
+
+    def _link_interim(self, event: Event, tool: str,
+                      interim: _InterimResult) -> None:
+        ids = self._interim.get(tool)
+        if not ids or interim not in ids:
+            return
+        ids.remove(interim)
         if not ids:
             self._interim.pop(tool, None)
-        return origin
+        event.metadata["mrtr_retry_of"] = interim.event_id
+        event.metadata["mrtr_round"] = interim.round + 1
+        self._mrtr_rounds[event.id] = interim.round + 1
+        while len(self._mrtr_rounds) > self.state.limits.max_pending:
+            self._mrtr_rounds.pop(next(iter(self._mrtr_rounds)))
+        self.state.mrtr_pending.pop(interim.event_id, None)
 
     def _register_task(self, task_id: str, origin, tool, created_at,
                        ttl_ms, poll_interval_ms=None) -> bool:
@@ -723,7 +757,7 @@ class MCPTraceBuilder:
                 responses = params.get("inputResponses")
                 if isinstance(responses, dict):
                     keys = [k[:self.state.limits.max_name_chars]
-                            for k in list(responses)[:_INPUT_REQUESTS_MAX]
+                            for k in islice(responses, _INPUT_REQUESTS_MAX)
                             if isinstance(k, str)
                             and 0 < len(k) <= self.state.limits.max_name_chars]
                     ev.metadata["input_response_keys"] = keys
@@ -731,16 +765,25 @@ class MCPTraceBuilder:
                     # keep the frame for the scanner, never copy values into
                     # metadata.
                     ev.parts.append(Part(kind=PartKind.JSON, content=frame))
-                    origin = self._pop_interim(name)
-                    if origin is not None:
-                        ev.metadata["mrtr_retry_of"] = origin
-                        while len(self._mrtr_rounds) >= self.state.limits.max_pending:
-                            self._mrtr_rounds.pop(next(iter(self._mrtr_rounds)), None)
-                        round_no = self._mrtr_rounds.get(origin, 1) + 1
-                        self._mrtr_rounds[origin] = round_no
-                        ev.metadata["mrtr_round"] = round_no
-                    else:
+                    # Link only one uniquely matching outstanding request.
+                    # Same-name calls can be interleaved; LIFO invents edges.
+                    match_keys = (list(responses) if len(responses) <= _MRTR_MATCH_KEYS_MAX
+                                  else [])
+                    valid_match_keys = (len(match_keys) == len(responses)
+                                        and all(isinstance(k, str)
+                                                and 0 < len(k) <= self.state.limits.max_name_chars
+                                                for k in match_keys))
+                    match = (self._match_interim(name, match_keys)
+                             if valid_match_keys
+                             and not ev.metadata.get("correlation_limited")
+                             and self._admission != _SKIP else None)
+                    if match is None:
                         ev.metadata["mrtr_correlation_ambiguous"] = True
+                    elif self._admission == _DEFER:
+                        ev.metadata["mrtr_correlation_deferred"] = True
+                        self._mrtr_reservation = (ev, name, match)
+                    else:
+                        self._link_interim(ev, name, match)
 
             elif is_notification:
                 ev = Event(
@@ -840,6 +883,8 @@ class MCPTraceBuilder:
 
             request = self._reply(pending, rid)
             parent_eid, call_name = request.event_id, request.tool_name
+            call_round = (self._mrtr_rounds.pop(parent_eid, 1)
+                          if request.method == "tools/call" and parent_eid else 1)
             reply_method = f"<{request.method}>" if request.method else None
 
             # Cache fields describe this tools/list response only. An omitted
@@ -903,10 +948,12 @@ class MCPTraceBuilder:
                         parts, count, limited = self._input_request_parts(result)
                         ev.parts.extend(parts)
                         ev.metadata["interim_result"] = True
+                        ev.metadata["mrtr_round"] = call_round
                         ev.metadata["input_request_count"] = count
                         if limited:
                             ev.metadata["input_requests_limited"] = True
-                        self._remember_interim(call_name, ev.id)
+                        self._remember_interim(call_name, ev.id, parts,
+                                               call_round, limited)
                     elif result_type == "task":
                         task_id = result.get("taskId")
                         if (isinstance(task_id, str)

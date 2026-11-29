@@ -10,7 +10,7 @@ from glassport import detectors
 from glassport.finding_ids import assign_stable_ids
 from glassport.interaction_trace import (Annotation, Event, EventKind,
                                           InteractionTrace, PartKind, _new_id)
-from glassport.session import SessionState, _wire_seconds
+from glassport.session import MODERN_VERSION, SessionState, _wire_seconds
 from glassport.watch import _classify_schema_change
 from glassport.poison_patterns import POISON_PATTERNS, HIDDEN_UNICODE, _strip_invisible
 
@@ -153,6 +153,15 @@ class ContextDetector(StreamingDetector):
     def on_event(self, event: Event, state: SessionState) -> list[Annotation]:
         out = self._surface_mutations(event, state)
         md = event.metadata
+        claim = md.get("protocol_version")
+        if (isinstance(claim, str) and state.protocol_era == "modern"
+                and claim != MODERN_VERSION):
+            out.append(detectors._ann(
+                event, detectors.AnnotationKind.DIVERGENCE,
+                "protocol_version_conflict",
+                "per-request protocol version conflicts with established modern era",
+                severity=2, claimed_version=claim[:32],
+                established_version=MODERN_VERSION))
         if md.get("http_uninterpreted"):
             out.append(detectors._ann(
                 event, detectors.AnnotationKind.ANOMALY, "http_observation_unavailable",

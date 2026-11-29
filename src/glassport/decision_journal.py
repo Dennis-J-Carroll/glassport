@@ -70,7 +70,10 @@ POLICY_VERSION = "glassport.policy/2"  # opt-in strict blocks missing evidence
 # task results/inputRequests become findings, and a task's terminal result is
 # a TOOL_RESULT (result-side PII scanning now sees it). A /3 journal cannot be
 # re-judged under these semantics, so it replays as unsupported.
-DETECTOR_ENGINE_VERSION = "glassport.detectors/4"
+# /5: inputResponses scanning covers every value within one byte budget and
+# records an explicit limit when evidence remains unscanned. A /4 decision
+# may have missed a credential after key 64, so it cannot be re-judged as /5.
+DETECTOR_ENGINE_VERSION = "glassport.detectors/5"
 
 MODE_OBSERVE = "observe"
 MODE_GATE = "gate"

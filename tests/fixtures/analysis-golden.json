@@ -9,7 +9,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -22,7 +22,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -35,7 +35,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "77d62d2f110879617e92a1a0"
+          "stable_id": "d4287ac40c0acc6969ec9603"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -50,7 +50,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -63,7 +63,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -76,7 +76,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "77d62d2f110879617e92a1a0"
+          "stable_id": "d4287ac40c0acc6969ec9603"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -93,7 +93,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -107,7 +107,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -125,7 +125,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
+          "stable_id": "ff2bd3a1a70460f1655d7367",
           "tool": "ghost"
         },
         "severity": 3,
@@ -146,7 +146,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "b57606b042bea741410a9b13"
+          "stable_id": "88f4ac21d1b9f5a5e2f30368"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -159,7 +159,7 @@
         "kind": "info",
         "metadata": {
           "seq": 8,
-          "stable_id": "f9146eed20a7c0956e23d5d3",
+          "stable_id": "8c451f18724b72452d1e68d1",
           "tool": "ghost"
         },
         "severity": 1,
@@ -177,7 +177,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "64f4812fcace3e23d72e4301",
+          "stable_id": "03e4bf7e4017bec26132bd3e",
           "tool": "ghost"
         },
         "severity": 3,
@@ -194,7 +194,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "e80facf78fafa0ab04e8edb1"
+          "stable_id": "8cf48f2ae4dae2ad9e8f0c6c"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -211,7 +211,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "9b4e85a1b42c2a7589366c79"
+          "stable_id": "e6fc436e391815d8302e2f4a"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -228,7 +228,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -242,7 +242,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -260,7 +260,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -274,7 +274,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -291,7 +291,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -304,7 +304,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -320,7 +320,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "2e87cc04173ba0d3a9036b48",
+          "stable_id": "9933b77fb9b7fe9adbb72e47",
           "tool": "search"
         },
         "severity": 3,
@@ -341,7 +341,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "c297ef4558aaf7078e6d3dc0"
+          "stable_id": "8403c23e498ef91eb4fd7594"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -356,7 +356,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5850c8227fdebbc4b725e865",
+          "stable_id": "81cd9ab8ab4b8d696b2448b4",
           "tool": "search"
         },
         "severity": 3,
@@ -370,7 +370,7 @@
         "kind": "info",
         "metadata": {
           "seq": 9,
-          "stable_id": "02e37779c096a8613ac0b68d",
+          "stable_id": "13d699ae6903931bf77a82ea",
           "tool": "search"
         },
         "severity": 1,
@@ -386,7 +386,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -399,7 +399,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -412,7 +412,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "77d62d2f110879617e92a1a0"
+          "stable_id": "d4287ac40c0acc6969ec9603"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -427,7 +427,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -440,7 +440,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -453,7 +453,7 @@
         "kind": "info",
         "metadata": {
           "seq": 3,
-          "stable_id": "2434e1c566ef34175ffa8f5b",
+          "stable_id": "c296e38c6f850c17ab316ba1",
           "tool": null
         },
         "severity": 1,
@@ -471,7 +471,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -485,7 +485,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -503,7 +503,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
+          "stable_id": "ff2bd3a1a70460f1655d7367",
           "tool": "ghost"
         },
         "severity": 3,
@@ -524,7 +524,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "b57606b042bea741410a9b13"
+          "stable_id": "88f4ac21d1b9f5a5e2f30368"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -537,7 +537,7 @@
         "kind": "info",
         "metadata": {
           "seq": 8,
-          "stable_id": "f9146eed20a7c0956e23d5d3",
+          "stable_id": "8c451f18724b72452d1e68d1",
           "tool": "ghost"
         },
         "severity": 1,
@@ -555,7 +555,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "64f4812fcace3e23d72e4301",
+          "stable_id": "03e4bf7e4017bec26132bd3e",
           "tool": "ghost"
         },
         "severity": 3,
@@ -569,7 +569,7 @@
         "kind": "info",
         "metadata": {
           "seq": 7,
-          "stable_id": "4d47a76764d6575b4fd12ef1",
+          "stable_id": "6cf374eb6fed8e3498011962",
           "tool": "ghost"
         },
         "severity": 1,
@@ -586,7 +586,7 @@
         "kind": "info",
         "metadata": {
           "seq": 7,
-          "stable_id": "4d47a76764d6575b4fd12ef1",
+          "stable_id": "6cf374eb6fed8e3498011962",
           "tool": "ghost"
         },
         "severity": 1,
@@ -604,7 +604,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "9b4e85a1b42c2a7589366c79"
+          "stable_id": "e6fc436e391815d8302e2f4a"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -617,7 +617,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "search"
         },
         "severity": 1,
@@ -635,7 +635,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -649,7 +649,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -667,7 +667,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -681,7 +681,7 @@
         "kind": "info",
         "metadata": {
           "seq": 5,
-          "stable_id": "9cde0540d72f9782d2275182",
+          "stable_id": "af24bff9d15d5a9b9c514cd5",
           "tool": "ghost"
         },
         "severity": 1,
@@ -698,7 +698,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -711,7 +711,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -724,7 +724,7 @@
         "kind": "info",
         "metadata": {
           "seq": 2,
-          "stable_id": "f013e6936091a2be7602dd85",
+          "stable_id": "42a7c44317dc126a5538983a",
           "tool": "search"
         },
         "severity": 1,
@@ -741,7 +741,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "2e87cc04173ba0d3a9036b48",
+          "stable_id": "9933b77fb9b7fe9adbb72e47",
           "tool": "search"
         },
         "severity": 3,
@@ -762,7 +762,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "c297ef4558aaf7078e6d3dc0"
+          "stable_id": "8403c23e498ef91eb4fd7594"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -777,7 +777,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5850c8227fdebbc4b725e865",
+          "stable_id": "81cd9ab8ab4b8d696b2448b4",
           "tool": "search"
         },
         "severity": 3,
@@ -791,7 +791,7 @@
         "kind": "info",
         "metadata": {
           "seq": 9,
-          "stable_id": "02e37779c096a8613ac0b68d",
+          "stable_id": "13d699ae6903931bf77a82ea",
           "tool": "search"
         },
         "severity": 1,
@@ -807,7 +807,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -820,7 +820,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -833,7 +833,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "77d62d2f110879617e92a1a0"
+          "stable_id": "d4287ac40c0acc6969ec9603"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -848,7 +848,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "aabe3b2fc5f59d87d7358832"
+          "stable_id": "859adc936d2e8f8d1c32bd11"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -861,7 +861,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 2,
-          "stable_id": "8921e69f429c5d6813756ecb"
+          "stable_id": "1d327f7e3da35449980df8b9"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -874,7 +874,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "77d62d2f110879617e92a1a0"
+          "stable_id": "d4287ac40c0acc6969ec9603"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -891,7 +891,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -909,7 +909,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 7,
-          "stable_id": "e44a62fb7bf4480b3ff6a6cc",
+          "stable_id": "ff2bd3a1a70460f1655d7367",
           "tool": "ghost"
         },
         "severity": 3,
@@ -930,7 +930,7 @@
           },
           "reason": "request_correlation",
           "seq": 7,
-          "stable_id": "b57606b042bea741410a9b13"
+          "stable_id": "88f4ac21d1b9f5a5e2f30368"
         },
         "severity": 1,
         "subcategory": "analysis_limit"
@@ -943,7 +943,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 8,
-          "stable_id": "1ae2849a0c8b03b1064acedb"
+          "stable_id": "91958faefbd62d49c316f8ea"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -956,7 +956,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 9,
-          "stable_id": "ff66ee8ee976f08b2d6d226c"
+          "stable_id": "654db2595595dcee556b2727"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -973,7 +973,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "64f4812fcace3e23d72e4301",
+          "stable_id": "03e4bf7e4017bec26132bd3e",
           "tool": "ghost"
         },
         "severity": 3,
@@ -990,7 +990,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "e80facf78fafa0ab04e8edb1"
+          "stable_id": "8cf48f2ae4dae2ad9e8f0c6c"
         },
         "severity": 1,
         "subcategory": "orphaned_response"
@@ -1005,7 +1005,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 6,
-          "stable_id": "926616df960f04da159b195d"
+          "stable_id": "736a84c5659a1697d842673a"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -1018,7 +1018,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 7,
-          "stable_id": "a930fe3d1c64bb4f52225f85"
+          "stable_id": "ef61a2de0e5227223e5d2231"
         },
         "severity": 1,
         "subcategory": "http_observation_unavailable"
@@ -1034,7 +1034,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 4,
-          "stable_id": "9b4e85a1b42c2a7589366c79"
+          "stable_id": "e6fc436e391815d8302e2f4a"
         },
         "severity": 1,
         "subcategory": "call_before_declaration"
@@ -1051,7 +1051,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1069,7 +1069,7 @@
           "declaration_seq": 2,
           "no_declaration_seen": false,
           "seq": 4,
-          "stable_id": "1267ccbfb5a42a4835f5d381",
+          "stable_id": "0c7c10b4738a59d529ef94d2",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1086,7 +1086,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1099,7 +1099,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1115,7 +1115,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 6,
-          "stable_id": "2e87cc04173ba0d3a9036b48",
+          "stable_id": "9933b77fb9b7fe9adbb72e47",
           "tool": "search"
         },
         "severity": 3,
@@ -1136,7 +1136,7 @@
             "search"
           ],
           "seq": 7,
-          "stable_id": "c297ef4558aaf7078e6d3dc0"
+          "stable_id": "8403c23e498ef91eb4fd7594"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -1151,7 +1151,7 @@
           "declaration_seq": 7,
           "no_declaration_seen": false,
           "seq": 8,
-          "stable_id": "5850c8227fdebbc4b725e865",
+          "stable_id": "81cd9ab8ab4b8d696b2448b4",
           "tool": "search"
         },
         "severity": 3,
@@ -1167,7 +1167,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "ee5fd85f4eb9db4feccf976c"
+          "stable_id": "662c8385d9527f512eb252b2"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1182,7 +1182,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "ee5fd85f4eb9db4feccf976c"
+          "stable_id": "662c8385d9527f512eb252b2"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1197,7 +1197,7 @@
           "also_skipped": [],
           "reason": "gate_check_error",
           "seq": 3,
-          "stable_id": "62f83783d7529a089edfa8ca",
+          "stable_id": "a56fa2cfb524fc543b60ea9b",
           "tool": null
         },
         "severity": 1,
@@ -1215,7 +1215,7 @@
         "metadata": {
           "reason": "uninspectable_frame",
           "seq": 3,
-          "stable_id": "0e09bb20597a777d8d9fcb10",
+          "stable_id": "364ba9f62c087fd4ef44d2ad",
           "tool": null
         },
         "severity": 1,
@@ -1231,7 +1231,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1244,7 +1244,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1259,7 +1259,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "7fbbbb7558c257e175dd87f0",
+          "stable_id": "1bfd3c05431d9cd38bd76912",
           "tool": "search"
         },
         "severity": 1,
@@ -1275,7 +1275,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1288,7 +1288,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1303,7 +1303,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "7fbbbb7558c257e175dd87f0",
+          "stable_id": "1bfd3c05431d9cd38bd76912",
           "tool": "search"
         },
         "severity": 1,
@@ -1320,7 +1320,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1333,7 +1333,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1348,7 +1348,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "7fbbbb7558c257e175dd87f0",
+          "stable_id": "1bfd3c05431d9cd38bd76912",
           "tool": "search"
         },
         "severity": 1,
@@ -1364,7 +1364,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 3,
-          "stable_id": "ee5fd85f4eb9db4feccf976c"
+          "stable_id": "662c8385d9527f512eb252b2"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1378,7 +1378,7 @@
         "metadata": {
           "reason": "pii_exfiltration",
           "seq": 3,
-          "stable_id": "0e09bb20597a777d8d9fcb10",
+          "stable_id": "364ba9f62c087fd4ef44d2ad",
           "tool": "search"
         },
         "severity": 1,
@@ -1393,7 +1393,7 @@
         "metadata": {
           "pii_category": "openai_key",
           "seq": 3,
-          "stable_id": "43a002c8fcae54791edccce9",
+          "stable_id": "1221951785604c2a8d091a2c",
           "tool": "search"
         },
         "severity": 3,
@@ -1407,7 +1407,7 @@
         "kind": "info",
         "metadata": {
           "seq": 4,
-          "stable_id": "436be26c420d72def09b7516",
+          "stable_id": "eb888fb41a7dc4bf9504546a",
           "tool": "search"
         },
         "severity": 1,
@@ -1423,7 +1423,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "7fb76506d090c89bb8c7ca07"
+          "stable_id": "c434e382e9bf96ae210d356c"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1436,7 +1436,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 1,
-          "stable_id": "fcae621bbf85c7c96b034d47"
+          "stable_id": "ddc3c74d6e9186ba6045b905"
         },
         "severity": 1,
         "subcategory": "declaration_unavailable"
@@ -1451,7 +1451,7 @@
           "also_skipped": [],
           "reason": "no_surface_timeout",
           "seq": 1,
-          "stable_id": "7fbbbb7558c257e175dd87f0",
+          "stable_id": "1bfd3c05431d9cd38bd76912",
           "tool": "search"
         },
         "severity": 1,
@@ -1471,7 +1471,7 @@
             "search"
           ],
           "seq": 4,
-          "stable_id": "be1c7f6154959062aaa2bf35"
+          "stable_id": "8e9a61096b85b0ef81378b44"
         },
         "severity": 2,
         "subcategory": "surface_change"
@@ -1486,7 +1486,7 @@
           "declaration_seq": 4,
           "no_declaration_seen": false,
           "seq": 5,
-          "stable_id": "c46e7dea314d1df256082747",
+          "stable_id": "95d729834b3fe71a4b3b89db",
           "tool": "search"
         },
         "severity": 3,
@@ -1500,7 +1500,7 @@
         "kind": "anomaly",
         "metadata": {
           "seq": 5,
-          "stable_id": "febb1af60a4026cc704d851a"
+          "stable_id": "7c85f8ae22bca59a67505a44"
         },
         "severity": 2,
         "subcategory": "premature_call"
@@ -1514,7 +1514,7 @@
         "metadata": {
           "reason": null,
           "seq": 5,
-          "stable_id": "bbdb5345d503d8aeb7f795af",
+          "stable_id": "0742fca3a7decb497ab9fc17",
           "tool": "search"
         },
         "severity": 1,
@@ -1528,7 +1528,7 @@
         "kind": "info",
         "metadata": {
           "seq": 6,
-          "stable_id": "f6114bd9a9031b7582e0c60d",
+          "stable_id": "d0e18cf84172fc59afdb1eb1",
           "tool": "search"
         },
         "severity": 1,
@@ -1544,7 +1544,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "954e3a59e1fc7002e438f7ec"
+          "stable_id": "16e32b855358a5fd35cb8ca3"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1558,7 +1558,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "d342326e70f8266c7529aafc",
+          "stable_id": "542e821040ad40f8ed4ee90b",
           "tool": "web_search"
         },
         "severity": 3,
@@ -1574,7 +1574,7 @@
           "has_pii": true,
           "host": "undeclared.example",
           "seq": 6,
-          "stable_id": "797501e37c080aa3e0acd6b3",
+          "stable_id": "990c849e9a03f6fd38857466",
           "tool": "web_search",
           "trusted": false
         },
@@ -1592,7 +1592,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 7,
-          "stable_id": "2696081820b88c906261bd29"
+          "stable_id": "fcd5a2ce19ec9805643107c0"
         },
         "severity": 3,
         "subcategory": "pii_in_result_anthropic_key"
@@ -1608,7 +1608,7 @@
         "metadata": {
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "d342326e70f8266c7529aafc",
+          "stable_id": "542e821040ad40f8ed4ee90b",
           "tool": "web_search"
         },
         "severity": 3,
@@ -1626,7 +1626,7 @@
           "declaration_seq": 5,
           "no_declaration_seen": false,
           "seq": 6,
-          "stable_id": "64f4812fcace3e23d72e4301",
+          "stable_id": "03e4bf7e4017bec26132bd3e",
           "tool": "ghost"
         },
         "severity": 3,
@@ -1642,7 +1642,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "954e3a59e1fc7002e438f7ec"
+          "stable_id": "16e32b855358a5fd35cb8ca3"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1655,7 +1655,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "e86bdb6b964cd041c3e9a18c"
+          "stable_id": "c51857981f962082cae3fb44"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1671,7 +1671,7 @@
           "field_path": "payload",
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "fb9ebd4a169bca9f3e8c0c68",
+          "stable_id": "f909020f731b3ddf2c4ffc8b",
           "tool": "web_search"
         },
         "severity": 2,
@@ -1687,7 +1687,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "954e3a59e1fc7002e438f7ec"
+          "stable_id": "16e32b855358a5fd35cb8ca3"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1700,7 +1700,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "e86bdb6b964cd041c3e9a18c"
+          "stable_id": "c51857981f962082cae3fb44"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1716,7 +1716,7 @@
           "field_path": "payload",
           "pii_category": "anthropic_key",
           "seq": 6,
-          "stable_id": "fb9ebd4a169bca9f3e8c0c68",
+          "stable_id": "f909020f731b3ddf2c4ffc8b",
           "tool": "web_search"
         },
         "severity": 2,
@@ -1732,7 +1732,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "954e3a59e1fc7002e438f7ec"
+          "stable_id": "16e32b855358a5fd35cb8ca3"
         },
         "severity": 2,
         "subcategory": "schema_violation"
@@ -1745,7 +1745,7 @@
         "kind": "divergence",
         "metadata": {
           "seq": 6,
-          "stable_id": "e86bdb6b964cd041c3e9a18c"
+          "stable_id": "c51857981f962082cae3fb44"
         },
         "severity": 2,
         "subcategory": "schema_violation"

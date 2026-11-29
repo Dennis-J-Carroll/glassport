@@ -62,6 +62,7 @@ _TAXONOMY: dict[str, dict[str, str]] = {
     "input_response_sensitive": {"asi": "ASI06", "maestro_layer": "data_operations"},
     "task_without_capability": {"asi": "ASI04", "maestro_layer": "agent_frameworks"},
     "task_id_reused": {"asi": "ASI04", "maestro_layer": "agent_frameworks"},
+    "protocol_version_conflict": {"asi": "ASI04", "maestro_layer": "agent_frameworks"},
 }
 
 
@@ -260,6 +261,7 @@ _RUNTIME_RULE_TEXT = {
     "capability_violation": "Server used a capability the client never granted",
     "schema_violation": "Call arguments violate the declared inputSchema",
     "surface_mutation": "A declared tool changed definition within one session",
+    "protocol_version_conflict": "Request conflicts with established protocol version",
     "tool_description_poisoning": "Tool declaration contains a model-directed instruction",
     "tool_description_hidden_unicode": "Tool declaration contains invisible or bidi characters",
     "encoded_scan_limited": "Encoded argument scan hit a decoded-byte size limit",

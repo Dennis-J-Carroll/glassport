@@ -185,9 +185,11 @@ class SessionState:
             self.protocol_version = version
             self.ready = True
         elif version in LEGACY_VERSIONS:
-            self.protocol_version = version
             if self.protocol_era is None:
                 self.protocol_era = "legacy"
+                self.protocol_version = version
+            elif self.protocol_era == "legacy":
+                self.protocol_version = version
 
     def _note_metadata(self, event: Event) -> None:
         """Fold adapter-stamped protocol facts (never raw peer payloads)."""
@@ -216,7 +218,9 @@ class SessionState:
                     "task_id": task_id if isinstance(task_id, str) else None}
             call = event.parent_event_id
             if isinstance(call, str):
-                rounds = self.mrtr_rounds.get(call, 0) + 1
+                stamped = md.get("mrtr_round")
+                rounds = (stamped if type(stamped) is int and stamped > 0
+                          else self.mrtr_rounds.get(call, 0) + 1)
                 self.mrtr_rounds[call] = rounds
                 while len(self.mrtr_rounds) > self.limits.max_pending:
                     self.mrtr_rounds.pop(next(iter(self.mrtr_rounds)))
@@ -224,6 +228,10 @@ class SessionState:
             origin = md.get("mrtr_retry_of")
             if isinstance(origin, str):
                 self.mrtr_pending.pop(origin, None)
+            elif md.get("mrtr_correlation_deferred") is True:
+                # Live gate has not yet admitted this retry. Builder resolves
+                # the pending interim only after commit_correlation().
+                pass
             elif md.get("task_method") == "tasks/update":
                 # A task's input_required snapshot is answered by tasks/update,
                 # not a retry of the original call. Retire the oldest snapshot
@@ -289,8 +297,8 @@ class SessionState:
                          if isinstance(v, str) and 0 < len(v) <= 32]
                 if clean:
                     self.server_supported_versions = clean
-                    for version in clean:
-                        self._note_version(version)
+                    # An advertisement describes support, not the negotiated
+                    # version. The request's _meta supplies that claim.
             self.ready = True
 
     def _unknown_surface(self):

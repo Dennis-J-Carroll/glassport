@@ -429,10 +429,11 @@ class TestFoldProvenance(JournalCase):
         self.observed(lease, wire(id=4, method='tools/call',
                                   params={'name': 'nope', 'arguments': {}}))
         epoch = lease.context.epoch
-        self.assertEqual(dj.DETECTOR_ENGINE_VERSION, 'glassport.detectors/4')
+        self.assertEqual(dj.DETECTOR_ENGINE_VERSION, 'glassport.detectors/5')
         self.assertEqual(self.verify(lease).status, 'equivalent')
 
-        for old_engine in ('glassport.detectors/1', 'glassport.detectors/2'):
+        for old_engine in ('glassport.detectors/1', 'glassport.detectors/2',
+                           'glassport.detectors/3', 'glassport.detectors/4'):
             with self.subTest(old_engine=old_engine):
                 legacy = self.root / 'legacy.jsonl'
                 lines = []
@@ -445,17 +446,17 @@ class TestFoldProvenance(JournalCase):
                 self.assertEqual(result.status, 'unsupported')
                 self.assertEqual(result.reasons, ['profile_mismatch_detector_engine'])
                 self.assertEqual(result.recorded_engine, old_engine)
-                self.assertEqual(result.analyzer_engine, 'glassport.detectors/4')
+                self.assertEqual(result.analyzer_engine, 'glassport.detectors/5')
                 as_dict = result.as_dict()
                 self.assertEqual((as_dict['recorded_engine'], as_dict['analyzer_engine']),
-                                 (old_engine, 'glassport.detectors/4'))
+                                 (old_engine, 'glassport.detectors/5'))
 
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     code = dr.main([str(legacy), '--wire', str(self.wire_path(epoch))])
                 self.assertEqual(code, 1)
                 self.assertIn(f'recorded detector engine: {old_engine}; '
-                              'this analyzer: glassport.detectors/4', out.getvalue())
+                              'this analyzer: glassport.detectors/5', out.getvalue())
         lease.release()
 
     def test_a_profile_without_an_engine_names_none_not_the_analyzer(self):

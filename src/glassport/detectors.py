@@ -1525,16 +1525,39 @@ def _exfiltration_for_event(e: Event, declared: set[str],
     # An MRTR retry or tasks/update answers a server request by carrying human
     # input back over the wire. That is a new egress channel: scan the values,
     # keep only the key and a non-reversible redaction in the finding.
-    keys = e.metadata.get("input_response_keys")
-    if isinstance(keys, list) and keys:
+    if isinstance(e.metadata.get("input_response_keys"), list):
         frame = _json_frame(e)
         params = frame.get("params") if isinstance(frame, dict) else None
         responses = params.get("inputResponses") if isinstance(params, dict) else None
         if isinstance(responses, dict):
-            for key in list(responses)[:64]:
+            scanned_bytes = 0
+            limited = False
+            for key, response in responses.items():
                 if not isinstance(key, str):
+                    limited = True
                     continue
-                blob = json.dumps(responses[key], ensure_ascii=False, default=str)
+                if scanned_bytes == MAX_SCAN_BYTES:
+                    limited = True
+                    break
+                # Metadata retains only 64 keys, but every wire value gets a
+                # chance to be scanned within one cumulative byte budget.
+                chunks: list[str] = []
+                for chunk in json.JSONEncoder(ensure_ascii=False, default=str).iterencode(response):
+                    remaining = MAX_SCAN_BYTES - scanned_bytes
+                    # An encoded JSON string can be one giant chunk. Slice
+                    # before UTF-8 encoding so the byte-budget check does not
+                    # allocate another giant copy of that chunk.
+                    fragment = chunk[:remaining] if len(chunk) > remaining else chunk
+                    raw = fragment.encode("utf-8")
+                    if len(chunk) > remaining or len(raw) > remaining:
+                        prefix = raw[:remaining].decode("utf-8", "ignore")
+                        chunks.append(prefix)
+                        scanned_bytes += len(prefix.encode("utf-8"))
+                        limited = True
+                        break
+                    chunks.append(chunk)
+                    scanned_bytes += len(raw)
+                blob = "".join(chunks)
                 for pat, value in _scan_pii(blob, patterns):
                     # A credential is severity 3; ordinary PII the human chose
                     # to provide stays at the "should not happen" tier.
@@ -1546,6 +1569,14 @@ def _exfiltration_for_event(e: Event, declared: set[str],
                         severity=severity,
                         category=HallucinationCategory.HUMAN_INTERACTION,
                         pii_category=pat.category, response_key=key[:64]))
+                if limited:
+                    break
+            if limited:
+                out.append(_ann(
+                    e, AnnotationKind.ANOMALY, "analysis_limit",
+                    "input response scan hit its byte limit; analysis may be incomplete",
+                    severity=1, reason="input_response_scan",
+                    max_scan_bytes=MAX_SCAN_BYTES, scanned_bytes=scanned_bytes))
     if e.kind == EventKind.TOOL_CALL:
         for name, args in _tool_call_parts(e):
             blob = json.dumps(args, ensure_ascii=False, default=str)

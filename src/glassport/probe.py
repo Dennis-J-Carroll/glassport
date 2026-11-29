@@ -245,8 +245,9 @@ def _drive(client: _Client, calls: list[tuple[str, dict]],
                 discovered_versions = [v for v in versions[:16]
                                        if isinstance(v, str)
                                        and 0 < len(v) <= 32]
-            if (era == "modern" or not discovered_versions
-                    or MODERN_VERSION in discovered_versions):
+            if era == "modern" and MODERN_VERSION not in discovered_versions:
+                return fail("discover", "modern_version_not_advertised")
+            if (not discovered_versions or MODERN_VERSION in discovered_versions):
                 era_used = "modern"
         elif era == "modern":
             return fail("discover", err or "error_response")
