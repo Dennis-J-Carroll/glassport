@@ -419,7 +419,10 @@ def probe(cmd: list[str], calls: Optional[list[tuple[str, dict]]] = None,
     # the tap exits 127 when the server binary is missing: nothing ever ran
     if not handshake["completed"] and handshake["failed_at"] == "initialize" \
             and handshake["reason"] == "exited" and proc.returncode == 127:
-        handshake["failed_at"] = "spawn"
+        # No protocol was negotiated. Keep the pre-modern spawn-failure JSON
+        # contract; era and version fields would imply facts we never learned.
+        handshake = {"completed": False, "failed_at": "spawn",
+                     "reason": "exited"}
 
     stderr_tail = "".join(client.stderr)[-_STDERR_TAIL:]
     log_path = _find_log(log_dir, proc.pid)
@@ -467,10 +470,10 @@ def _render_text(res: ProbeResult) -> str:
     hs = res.handshake
     lines = []
     if hs["completed"]:
-        era = ("stateless" if hs.get("era") == "modern" else "legacy")
-        version = hs.get("protocol_version") or "?"
-        lines.append(f"handshake: complete · {era} ({version}) · "
-                     f"{len(res.declared_tools)} tool(s) "
+        prefix = "handshake: complete · "
+        if hs.get("era") == "modern":
+            prefix += f"stateless ({hs.get('protocol_version') or '?'}) · "
+        lines.append(prefix + f"{len(res.declared_tools)} tool(s) "
                      f"declared · {len(res.called_tools)} called")
     else:
         lines.append(f"handshake: INCOMPLETE at {hs['failed_at']} "
