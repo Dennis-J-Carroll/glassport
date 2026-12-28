@@ -59,6 +59,22 @@ class TestGenChangelog(unittest.TestCase):
             self.assertFalse((Path(tmp) / "CHANGELOG.md").exists())
             self.assertIn("git fetch --unshallow", stderr.getvalue())
 
+    def test_subjects_applies_overrides_and_skips_empty_duplicates(self):
+        generator = load_generator()
+        override_sha = next(iter(generator.SUBJECT_OVERRIDES))
+        skip_sha = next(iter(generator.SKIP_COMMITS))
+        raw = (
+            f"{override_sha}\tCodex/release 0.11.0 (#138)\n"
+            f"{skip_sha}\tFix/probe incomplete hints (#136)\n"
+            "0000000000000000000000000000000000000000\tfix: ordinary subject\n"
+        )
+        with mock.patch.object(generator, "_git", return_value=raw):
+            self.assertEqual(
+                generator.subjects("v0.11.0..HEAD"),
+                [generator.SUBJECT_OVERRIDES[override_sha],
+                 "fix: ordinary subject"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

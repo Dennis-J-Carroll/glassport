@@ -7,15 +7,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [Unreleased]
 
 ### Added
+- analyze MCP 2026-07-28 surfaces and add modern red-team harness (#138)
+
+### Fixed
+- close probe subprocess pipes and clean up stale docs/comments
+- refuse clean pass on zero-frame sessions in detect, summarize, and report (#107)
+- say when a clean result exercised no tools (#137)
+- give incomplete probes stage-specific hints (#135)
+
+### Internal
+- harden workflows, add modern red-team grill, and keep findings clean (#140)
+- RFC 8785 Appendix B vectors for canonical_bytes (+ docs fix) (#139)
+
+## [0.11.0] - 2026-11-10
+
+### Added
 - add reusable audit and bundle GitHub Action (#133)
 
 ### Changed
-- prepare 0.11.0 action release
+- prepare 0.11.0 Action release (#134)
 
 ## [0.10.1] - 2026-11-03
-
-### Fixed
-- keep built-in PII patterns alive for the id-keyed prefilter
 
 ### Changed
 - 0.10.1 — stdio analysis keeps up with large ASCII results (#132)

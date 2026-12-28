@@ -35,7 +35,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: Dennis-J-Carroll/glassport@v0.11.0
+  - uses: Dennis-J-Carroll/glassport@v0.12.0
     with:
       audit-path: src
 ```
