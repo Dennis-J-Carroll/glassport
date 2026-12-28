@@ -154,10 +154,10 @@ A deleted final delivery in an unbundled journal is detected through missing
 intent/delivery linkage when bundled; the hash chain alone cannot detect an
 unanchored final deletion.
 
-The journal schema stays `/3`, policy `/2`, engine `/3`. Stdio profiles explicitly
-record `transport: stdio`; missing transport continues to mean HTTP, preserving
-existing HTTP `/3` profiles and acceptance fingerprints. Lossless stdio logging
-remains out of scope: `stdio_decoded_text_no_raw_bytes` still applies.
+The journal schema stays `/3`, policy `/2`, and detector engine `/5` (as noted
+above). Stdio profiles explicitly record `transport: stdio`; missing transport
+continues to mean HTTP, preserving existing HTTP `/3` profiles. Lossless stdio
+logging remains out of scope: `stdio_decoded_text_no_raw_bytes` still applies.
 
 ## Signing and public copy
 

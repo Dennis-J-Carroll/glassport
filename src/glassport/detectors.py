@@ -1260,15 +1260,7 @@ def _ensure_env_patterns_loaded() -> None:
 # Named validators exposed to the JSON (declarative) path. JSON cannot carry a
 # Python callable, so a declarative pattern references a built-in validator by
 # name here. The in-code register_pii_pattern() path is unaffected — it passes
-# its own callable directly.
-#
-# TODO(you): choose which built-in validators to expose and at what entropy
-# thresholds. The built-ins available above are:
-#   _luhn_check(s)        -> bool   (credit-card checksum)
-#   _validate_ssn(s)      -> bool   (SSA-issued ranges)
-#   _calculate_entropy(s) -> float  (Shannon bits/char; generic_api_key uses
-#                                    > 3.0, aws_secret_key uses > 4.0)
-# Leaving an entry out means JSON authors cannot name it (unknown name raises).
+# its own callable directly. Unknown validator names in JSON raise ValueError.
 _NAMED_VALIDATORS: dict[str, Callable[[str], bool]] = {
     # Checksum validators — deterministic, ~0 false positives. Already
     # str -> bool and already total (return False on malformed input), so
