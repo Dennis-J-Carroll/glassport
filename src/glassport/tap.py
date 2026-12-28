@@ -573,13 +573,15 @@ class Gate:
                  idempotency_max_repeats: int = 3,
                  enforce_attestation: bool = False,
                  attestation_pubkey_b64: str | None = None,
-                 strict: bool = False) -> None:
+                 strict: bool = False,
+                 block_sensitive_input_responses: bool = False) -> None:
         if enforce_attestation:
             validate_public_key(attestation_pubkey_b64)
         # Fault policy. False (default): a check that cannot run fails open
         # with a logged gate_skipped marker. True (opt-in, `gate --strict`):
         # it blocks instead, naming the fault in data.reason.
         self.strict = strict
+        self.block_sensitive_input_responses = bool(block_sensitive_input_responses)
         self._lock = threading.Lock()
         # Declaration facts: the wire as the server saw it, folded in order.
         # Guarded by _lock; _state_changed wakes calls held for a listing.
@@ -988,6 +990,41 @@ class Gate:
             except Exception:
                 return ("forward", None,
                         {"action": "gate_skipped", "reason": "resource_tracking_error"})
+            return ("forward", None, None)
+        if method == "tasks/update":
+            if not self.block_sensitive_input_responses:
+                return ("forward", None, None)
+            params = frame.get("params")
+            ir = params.get("inputResponses") if isinstance(params, dict) else None
+            if not isinstance(ir, dict) or not ir:
+                return ("forward", None, None)
+            try:
+                ir_blob = _dumps_strict_json(ir)
+                pii_hits = [(pat, val) for pat, val in _scan_pii(ir_blob)
+                            if pat.severity == 3]
+            except Exception:
+                info = {"action": "gate_skipped", "tool": None,
+                        "reason": "pii_scan_error"}
+                if self.strict and self._enforcement_on():
+                    return self._strict_block(frame, None, info)
+                return ("forward", None, info)
+            if pii_hits:
+                if not self._enforcement_on():
+                    return ("forward", None,
+                            {"action": "gate_disabled", "tool": None,
+                             "reason": "sensitive_input_response"})
+                pat, val = pii_hits[0]
+                self.blocked_count += 1
+                rid = frame.get("id")
+                response = self._block(
+                    rid, "sensitive_input_response", None,
+                    f"glassport gate: tasks/update blocked — inputResponses "
+                    f"contain {pat.description}: {_redact(val, pat.category)}",
+                    suggestion="Remove the credential/secret from "
+                               "inputResponses before retrying.")
+                return ("block", response,
+                        {"action": "blocked", "tool": None,
+                         "reason": "sensitive_input_response"})
             return ("forward", None, None)
         if method != "tools/call":
             return ("forward", None, None)
@@ -1427,9 +1464,14 @@ def run_tap(server_cmd: list[str], log_dir: Path,
             from glassport.stdio_sessions import StdioObserver
             from glassport.decision_journal import DecisionJournal
             observer = StdioObserver(log)
-            journal = DecisionJournal(log_dir / "decisions", observer,
-                                      mode="gate" if gate else "observe",
-                                      strict=gate.strict if gate else False)
+            journal = DecisionJournal(
+                log_dir / "decisions", observer,
+                mode="gate" if gate else "observe",
+                strict=gate.strict if gate else False,
+                block_sensitive_input_responses=(
+                    gate.block_sensitive_input_responses if gate else False
+                ),
+            )
             observer.start(journal)
         except Exception:
             pass  # capture/analysis setup cannot prevent the child from running
@@ -1841,7 +1883,8 @@ def _cmd_observe(args: list[str]) -> int:
 def _run_http_gate(remote_url: str, log_dir: Path, port: int = 0, *,
                    endpoint_era: str = "auto",
                    scope_headers: tuple = (), public_surface: bool = False,
-                   strict: bool = False) -> int:
+                   strict: bool = False,
+                   block_sensitive_input_responses: bool = False) -> int:
     """`glassport gate --transport http --url <remote>` — HTTP enforcement.
 
     Deliberately the same construction as `observe`, differing in exactly one
@@ -1862,8 +1905,10 @@ def _run_http_gate(remote_url: str, log_dir: Path, port: int = 0, *,
     # observer's frame limit is the enforcement inspection limit.
     observer = HTTPObserver(log_dir, limits=HTTPRegistryLimits(max_frame_bytes=GATE_MAX_BODY),
                             scope_headers=scope_headers, public_surface=public_surface)
-    journal = DecisionJournal(log_dir / "decisions", observer, mode=MODE_GATE,
-                              strict=strict)
+    journal = DecisionJournal(
+        log_dir / "decisions", observer, mode=MODE_GATE, strict=strict,
+        block_sensitive_input_responses=block_sensitive_input_responses,
+    )
     run_http_tap(remote_url, log_dir, port=port, observer=observer,
                  journal=journal, endpoint_era=endpoint_era)
     return 0
@@ -1890,14 +1935,18 @@ usage: glassport <command> [options]   (`glassport help <command>`, `glassport -
                         (passive MITM over MCP Streamable-HTTP; logs both
                          directions to the same JSONL as the stdio tap.
                          --port pins the local proxy port; default random)
-  gate:            glassport gate [--controllable] [--strict] [--log-dir DIR] -- <server command...>
+  gate:            glassport gate [--controllable] [--strict]
+                        [--block-sensitive-input-responses] [--log-dir DIR] -- <server command...>
                    (active: blocks tools/call outside the declared surface;
                     --controllable lets `tui --gate-control` toggle it;
                     --strict blocks when a check cannot run instead of
-                    forwarding with a logged gate_skipped marker)
+                    forwarding with a logged gate_skipped marker;
+                    --block-sensitive-input-responses also blocks credential-
+                    shaped inputResponses on tasks/update)
                    glassport gate --transport http --url <remote-mcp-url> [--strict] [--port N]
                         [--endpoint-era auto|legacy|modern]
                         [--scope-header NAME]... [--public-surface]
+                        [--block-sensitive-input-responses]
                         (active MITM over MCP Streamable-HTTP: everything
                          `observe` does, plus the recorded would-blocks are
                          enforced. --port pins the local proxy port; default
@@ -1909,7 +1958,10 @@ usage: glassport <command> [options]   (`glassport help <command>`, `glassport -
                          evidence is missing, including a failed wire write;
                          complete tools/list first and provide a scope for
                          modern stateless callers (or --public-surface);
-                         PII, taint and schema findings remain warn-only)
+                         --block-sensitive-input-responses opts into blocking
+                         credential-shaped inputResponses on tools/call and
+                         tasks/update; other PII, taint and schema findings
+                         remain warn-only)
   audit:           glassport audit <path> [--json|--sarif]
                         [--provenance [--provenance-cache DIR]
                          [--provenance-refresh]] | audit --rubric
@@ -2028,8 +2080,21 @@ def main(argv: list[str]) -> int:
     if argv[0] == "wrap":
         argv = argv[1:]
     elif argv[0] == "gate":
-        argv, gate_controllable, strict = _parse_gate_flags(argv[1:])
-        gate = Gate(strict=strict)
+        rest = argv[1:]
+        block_sensitive_ir = False
+        gate_controllable = strict = False
+        while rest and rest[0] in ("--controllable", "--strict",
+                                   "--block-sensitive-input-responses"):
+            if rest[0] == "--controllable":
+                gate_controllable = True
+            elif rest[0] == "--strict":
+                strict = True
+            else:
+                block_sensitive_ir = True
+            rest = rest[1:]
+        argv = rest
+        gate = Gate(strict=strict,
+                    block_sensitive_input_responses=block_sensitive_ir)
     if not argv:
         print(USAGE)
         return 2
@@ -2165,7 +2230,8 @@ def main(argv: list[str]) -> int:
         while argv:
             option = argv[0]
             if option not in ("--endpoint-era", "--scope-header",
-                              "--public-surface", "--strict", "--port"):
+                              "--public-surface", "--strict", "--port",
+                              "--block-sensitive-input-responses"):
                 print(f"glassport: unexpected argument {option!r} for --transport http",
                       file=sys.stderr)
                 return 2
@@ -2193,6 +2259,9 @@ def main(argv: list[str]) -> int:
                 return 2
             if option == "--strict":
                 gate.strict, argv = True, argv[1:]
+                continue
+            if option == "--block-sensitive-input-responses":
+                gate.block_sensitive_input_responses, argv = True, argv[1:]
                 continue
             if option == "--public-surface":
                 public_surface, argv = True, argv[1:]
@@ -2233,11 +2302,15 @@ def main(argv: list[str]) -> int:
                 # over HTTP. HTTP enforcement is a property of the decision
                 # journal's mode, and runs through the same observer the
                 # `observe` command builds.
+                extra_http_gate_kwargs: dict[str, Any] = {}
+                if gate.block_sensitive_input_responses:
+                    extra_http_gate_kwargs["block_sensitive_input_responses"] = True
                 return _run_http_gate(remote_url, log_dir, port=port,
                                       endpoint_era=endpoint_era,
                                       scope_headers=tuple(scope_headers),
                                       public_surface=public_surface,
-                                      strict=gate.strict)
+                                      strict=gate.strict,
+                                      **extra_http_gate_kwargs)
             run_http_tap(remote_url, log_dir, "127.0.0.1", port)
         except ValueError as exc:
             print(f"[glassport] invalid --url: {exc}", file=sys.stderr)

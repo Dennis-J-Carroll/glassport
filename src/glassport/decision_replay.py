@@ -168,6 +168,10 @@ def verify_journal(journal_path, wire_path, *, patterns=None) -> ReplayResult:
             return _unsupported(f"profile_mismatch_{field_name}", epoch, recorded_engine)
     if type(profile.get("strict")) is not bool:
         return _unsupported("profile_invalid_strict", epoch, recorded_engine)
+    block_sensitive_ir = profile.get("block_sensitive_input_responses", False)
+    if type(block_sensitive_ir) is not bool:
+        return _unsupported("profile_invalid_block_sensitive_input_responses",
+                            epoch, recorded_engine)
     if profile.get("authorization") != {"status": "not_evaluated"}:
         return _unsupported("profile_invalid_authorization", epoch, recorded_engine)
 
@@ -306,7 +310,11 @@ def verify_journal(journal_path, wire_path, *, patterns=None) -> ReplayResult:
         # gate-mode ones. Mode needs no branch here precisely because the
         # candidate is mode-independent; what a gate additionally *did* with it
         # lives in the delivery records, which equivalence does not re-execute.
-        decision = policy.decide(event.id, annotations, block_fabricated=True)
+        decision = policy.decide(
+            event.id, annotations,
+            block_fabricated=True,
+            block_sensitive_input_responses=block_sensitive_ir,
+        )
         problems = []
         if faults:
             problems.append("unrecorded_fault")

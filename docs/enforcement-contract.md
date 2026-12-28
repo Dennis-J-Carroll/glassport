@@ -36,12 +36,13 @@ prevent delivery on a passive path; they are not policy blocks.
 | `probe-call` | None; specified call uses passive `wrap`. | Offline detector finding for undeclared calls. | Open; declaration never authorizes or blocks this call. | n/a for forwarding. | Probe validates its CLI JSON; wrapper adds no gate. | Open; report may be incomplete. | None. | Wrap-mode session JSONL and report if available; no journal. | Neither applies. | Deliberately unmediated call; direct server route also skips glassport. |
 | `direct-server` | None: glassport is absent. | None. | n/a. | n/a. | Server decides. | n/a. | None in glassport. | Nothing in glassport. | Neither applies. | This path itself bypasses glassport. |
 
-2026-07-28 surfaces are **analyzed, not enforced** in this release:
-multi-round-trip `inputRequests`/`inputResponses`, task handles, and task
-terminal results produce findings (and `NON_ENFORCEABLE` visibility facts such
-as `declaration_not_observed`) but add no gate rule. Credential-shaped
-`inputResponses` and `Mcp-Name == taskId` agreement ship as separate gate
-rules once this evidence is proven.
+2026-07-28 surfaces: HTTP gate admission enforces `Mcp-Name == taskId` header/body
+agreement for `tasks/get`, `tasks/update`, and `tasks/cancel` (refusing
+disagreement with `-32020`). Multi-round-trip `inputRequests`/`inputResponses`,
+task handles, and task terminal results remain analyzed by default; passing
+`--block-sensitive-input-responses` to `gate` (stdio or HTTP) opts into blocking
+severity-3 credential-shaped `inputResponses` on `tools/call` and `tasks/update`
+before upstream delivery.
 
 ## Consequences
 
