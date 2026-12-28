@@ -89,6 +89,20 @@ class TestContent(unittest.TestCase):
         self.assertNotIn("CLEAN", h)
         self.assertNotIn("no tools were called", h)
 
+    def test_zero_frame_session_renders_no_traffic_not_clean(self):
+        """Issue #107: an empty or metrics-only capture never observed a
+        handshake or tool traffic and must not render CLEAN."""
+        metrics_only = [json.dumps({
+            "type": "glassport.metrics",
+            "schema_version": "0.1",
+            "frames_seen": 0,
+        })]
+        h = render(metrics_only)
+        self.assertIn("NO TRAFFIC", h)
+        self.assertIn("no MCP frames observed", h)
+        self.assertNotIn("CLEAN", h)
+        self.assertNotIn("no tools were called", h)
+
     def test_result_links_back_to_call_seq(self):
         h = render(handshake() + [call(6, 3, "web_search", {"query": "x"}),
                                   result(7, 3)])

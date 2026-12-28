@@ -1583,6 +1583,13 @@ def summarize(log_path: Path, as_json: bool = False, as_sarif: bool = False) -> 
               "the head was NOT analyzed and these counts are partial",
               file=sys.stderr)
 
+    # one event per parsed frame; raw wire lines carry the unparsed flag
+    frames = sum(1 for e in trace.events if not e.metadata.get("unparsed"))
+    if frames == 0:
+        print("WARN: zero MCP frames observed — nothing crossed the wire "
+              "(server may not have started or completed a handshake)",
+              file=sys.stderr)
+
     if as_sarif:
         from glassport.detectors import annotate
         from glassport.sarif import render_session_sarif
@@ -1593,8 +1600,6 @@ def summarize(log_path: Path, as_json: bool = False, as_sarif: bool = False) -> 
         return 0
 
     seq_of = {e.id: e.metadata.get("seq", -1) for e in trace.events}
-    # one event per parsed frame; raw wire lines carry the unparsed flag
-    frames = sum(1 for e in trace.events if not e.metadata.get("unparsed"))
     declared = trace.declared_tools()
     called = [(seq_of[eid], name) for eid, name in trace.called_tools()]
     fabricated = [(seq_of[eid], name)
@@ -1622,10 +1627,13 @@ def summarize(log_path: Path, as_json: bool = False, as_sarif: bool = False) -> 
     violations = sorted(context_violations(trace),
                         key=lambda a: (a.metadata.get("seq") or 0))
 
+    completeness = ("partial_tail_only" if partial
+                    else ("no_frames" if frames == 0 else "complete"))
+
     if as_json:
         print(json.dumps({
             "session": log_path.name,
-            "completeness": "partial_tail_only" if partial else "complete",
+            "completeness": completeness,
             "frames_parsed": frames,
             "declared_tools": sorted(declared),
             "declaration_known": trace.declared_surface() is not None,
@@ -1648,6 +1656,9 @@ def summarize(log_path: Path, as_json: bool = False, as_sarif: bool = False) -> 
     if partial:
         print("completeness:     PARTIAL (tail-only — head not analyzed)")
     print(f"frames parsed:    {frames}")
+    if frames == 0:
+        print("status:           NO TRAFFIC (0 MCP frames observed — "
+              "server behavior not verified)")
     surface_label = ("— (unknown: no usable tools/list seen)"
                      if trace.declared_surface() is None else "— (explicitly empty)")
     print(f"declared tools:   {sorted(declared) or surface_label}")
@@ -1676,14 +1687,16 @@ def summarize(log_path: Path, as_json: bool = False, as_sarif: bool = False) -> 
 
 # ─────────────────────────────────────────────────────────────────
 # Detect mode — run every behavioral detector over one session log
-# and print the findings. Exit 1 when anything was found (grep-style)
-# so scripts and CI can branch on the result.
+# and print the findings. Exit 1 when anything was found (grep-style),
+# exit 3 when zero MCP frames were observed (mirroring `probe`), so
+# scripts and CI cannot mistake an empty capture for a clean pass.
 # ─────────────────────────────────────────────────────────────────
 def _cmd_detect(log_path: Path, as_sarif: bool = False) -> int:
     from glassport.adapters.mcp_session import from_mcp_session_file
     from glassport.detectors import annotate
 
     trace = from_mcp_session_file(log_path)
+    frames = sum(1 for e in trace.events if not e.metadata.get("unparsed"))
     annotations = annotate(trace)
     if as_sarif:
         from glassport.sarif import render_session_sarif
@@ -1692,6 +1705,10 @@ def _cmd_detect(log_path: Path, as_sarif: bool = False) -> int:
         print(render_session_sarif(trace, str(log_path)))
         return 0
     if not annotations:
+        if frames == 0:
+            print(f"detect: {log_path.name} — no MCP frames observed "
+                  "(cannot verify server behavior)")
+            return 3
         print(f"detect: {log_path.name} — no findings")
         return 0
     print(f"detect: {log_path.name} — {len(annotations)} finding(s)\n")
@@ -1917,8 +1934,8 @@ usage: glassport <command> [options]   (`glassport help <command>`, `glassport -
                    (exit 0: proven; 1: contradicted; 2: evidence unavailable)
   summarize:       glassport summarize [--json|--sarif] <session.jsonl>
   detect:          glassport detect [--sarif] <session.jsonl>
-                   (run all behavioral detectors; exit 1 if findings,
-                    or emit SARIF 2.1.0 with --sarif)
+                   (run all behavioral detectors; exit 0 clean, 1 findings,
+                    3 no MCP frames observed, or emit SARIF 2.1.0 with --sarif)
   advise:          glassport advise [--audit <path>] [--session <s.jsonl>] [--write FILE] [--all]
   report:          glassport report <session.jsonl> [-o out.html]
   watch:           glassport watch [log-dir] [--json]

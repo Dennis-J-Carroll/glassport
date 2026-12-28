@@ -14,9 +14,9 @@ instead. `sem --version` prints `sem <version>` (for example `sem 0.28.1`) for
 Sem and `GNU parallel …` for the wrong binary. Run the check under the same
 `PATH` your MCP client gives glassport, which can differ from your shell's. If
 the wrong one resolves, use the absolute path to the Sem binary in the client
-configuration below. A wrong binary does not fail loudly: glassport still
+configuration below. A wrong binary produces an empty wire capture: glassport still
 reports `session ended (exit 0)`, the capture has zero frames, and `detect`
-prints `no findings`.
+prints `no MCP frames observed` and exits 3.
 
 Merge this entry into a client that accepts `mcpServers` configuration:
 

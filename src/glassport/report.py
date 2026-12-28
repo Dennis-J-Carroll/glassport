@@ -179,6 +179,7 @@ def render_html(trace: InteractionTrace, source_name: str = "") -> str:
     declared = sorted(trace.declared_tools())
     called = [name for _, name in trace.called_tools()]
     fabricated = {name for _, name in trace.fabricated_tool_calls()}
+    frames = sum(1 for e in trace.events if not e.metadata.get("unparsed"))
 
     out: list[str] = []
     w = out.append
@@ -214,9 +215,15 @@ def render_html(trace: InteractionTrace, source_name: str = "") -> str:
     counts = (" · " + " · ".join(f"{sev_counts[s]} × sev {s}"
                                  for s in sorted(sev_counts, reverse=True))
               if sev_counts else "")
+    completed_handshake = (isinstance(handshake, dict)
+                           and bool(handshake.get("completed")))
     if incomplete and not max_sev:
         # no findings in a partial capture is not "clean"
         w('<div class="dim">no findings in the captured traffic</div>')
+    elif not max_sev and frames == 0 and not completed_handshake:
+        # doctrine: absence of wire traffic is not a clean pass (Issue #107)
+        w('<div class="verdict v2">NO TRAFFIC</div>')
+        w('<div class="dim">no MCP frames observed — server behavior was not verified</div>')
     else:
         if not max_sev and not called:
             verdict_text = NOTHING_CALLED_TEXT
