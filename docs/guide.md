@@ -574,7 +574,7 @@ The CI workflow uploads the runtime SARIF too — a `detect --sarif` over a comm
 glassport's static audit drops into any pipeline as a gate (exit 1 on
 critical/high) or a SARIF artifact.
 
-**GitHub Actions** — use `Dennis-J-Carroll/glassport@v0.11.0` with
+**GitHub Actions** — use `Dennis-J-Carroll/glassport@v0.12.0` with
 `audit-path: src`; see the [two-job caller example](../examples/github-workflow.yml).
 Pin to a full commit SHA when stability matters. The release tag is an action
 version as well as a package version. The caller's audit job needs

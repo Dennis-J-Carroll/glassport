@@ -1,0 +1,65 @@
+name: CI (macOS)
+
+# Dedicated macOS workflow so GitHub's hosted macOS arm64 runner capacity
+# timeouts do not falsely turn PR checks or the main CI badge red. Runs nightly
+# at an off-peak UTC hour and on demand via workflow_dispatch.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Run tests (stdlib only, no install)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Install package
+        run: pip install .
+
+      - name: Smoke test console script
+        run: glassport --help
+
+      - name: Static audit smoke test (fake server is misbehaving by design)
+        shell: bash
+        run: glassport audit examples/fake_server.py || true
+
+  action-selftest:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - id: scan
+        uses: ./
+        with:
+          audit-path: tests/fixtures/action/clean
+          fail-on-findings: high
+          upload-sarif: 'false'
+
+      - name: Assert clean SARIF and Python runtime
+        shell: bash
+        env:
+          AUDIT_EXIT: ${{ steps.scan.outputs.audit-exit }}
+          SARIF_FILE: ${{ steps.scan.outputs.sarif-file }}
+        run: |
+          set -euo pipefail
+          test "$AUDIT_EXIT" = 0
+          python -c 'import json, os; p=os.environ["SARIF_FILE"]; assert os.path.isfile(p); d=json.load(open(p, encoding="utf-8")); assert d["version"] == "2.1.0"'
+          python --version

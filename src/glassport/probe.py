@@ -102,24 +102,32 @@ class _Client:
         self.inbox: queue.Queue = queue.Queue()
         self.stderr: list[str] = []
         self.eof = False
-        threading.Thread(target=self._read_stdout, daemon=True).start()
+        self._stdout_thread = threading.Thread(target=self._read_stdout,
+                                               daemon=True)
+        self._stdout_thread.start()
         self._stderr_thread = threading.Thread(target=self._read_stderr,
                                                daemon=True)
         self._stderr_thread.start()
 
     def _read_stdout(self) -> None:
         assert self.proc.stdout is not None
-        for raw in self.proc.stdout:
-            try:
-                self.inbox.put(json.loads(raw))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                continue    # the tap logged it; the client just skips it
+        try:
+            for raw in self.proc.stdout:
+                try:
+                    self.inbox.put(json.loads(raw))
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    continue    # the tap logged it; the client just skips it
+        except (OSError, ValueError):
+            pass
         self.inbox.put(None)
 
     def _read_stderr(self) -> None:
         assert self.proc.stderr is not None
-        for raw in self.proc.stderr:
-            self.stderr.append(raw.decode("utf-8", "replace"))
+        try:
+            for raw in self.proc.stderr:
+                self.stderr.append(raw.decode("utf-8", "replace"))
+        except (OSError, ValueError):
+            pass
 
     def send(self, msg: dict) -> bool:
         try:
@@ -170,7 +178,14 @@ class _Client:
                 _signal_group(self.proc, getattr(signal, "SIGKILL",
                                                  signal.SIGTERM))
                 self.proc.wait()
+        self._stdout_thread.join(timeout=2.0)
         self._stderr_thread.join(timeout=2.0)
+        for stream in (self.proc.stdout, self.proc.stderr):
+            try:
+                if stream:
+                    stream.close()
+            except OSError:
+                pass
 
 
 def _signal_group(proc: subprocess.Popen, sig: int) -> None:

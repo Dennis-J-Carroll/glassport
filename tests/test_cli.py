@@ -121,6 +121,69 @@ class TestSummarizeJson(unittest.TestCase):
         self.assertEqual(rc, 2)
 
 
+class TestZeroFrameSessions(unittest.TestCase):
+    """Issue #107: absence of wire traffic must never look like a clean pass."""
+
+    def _metrics_only(self, tmp: str) -> Path:
+        record = json.dumps({
+            "type": "glassport.metrics",
+            "schema_version": "0.1",
+            "frames_seen": 0,
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "ended_at": "2026-01-01T00:00:01+00:00",
+        })
+        return write_session(tmp, [record])
+
+    def test_detect_metrics_only_exits_three(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._metrics_only(tmp)
+            rc, out = run_main(["detect", str(p)])
+        self.assertEqual(rc, 3)
+        self.assertIn("no MCP frames observed", out)
+        self.assertNotIn("no findings", out)
+
+    def test_detect_empty_file_exits_three(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "empty.jsonl"
+            p.write_text("", encoding="utf-8")
+            rc, out = run_main(["detect", str(p)])
+        self.assertEqual(rc, 3)
+        self.assertIn("no MCP frames observed", out)
+
+    def test_detect_sarif_zero_frames_still_emits_sarif_exit_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._metrics_only(tmp)
+            rc, out = run_main(["detect", "--sarif", str(p)])
+        self.assertEqual(rc, 0)
+        doc = json.loads(out)
+        self.assertEqual(doc["version"], "2.1.0")
+        self.assertEqual(doc["runs"][0]["results"], [])
+
+    def test_summarize_text_warns_on_zero_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._metrics_only(tmp)
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_buf), \
+                    contextlib.redirect_stderr(err_buf):
+                rc = tap.main(["summarize", str(p)])
+        self.assertEqual(rc, 0)
+        self.assertIn("NO TRAFFIC", out_buf.getvalue())
+        self.assertIn("WARN: zero MCP frames observed", err_buf.getvalue())
+
+    def test_summarize_json_reports_no_frames_completeness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._metrics_only(tmp)
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_buf), \
+                    contextlib.redirect_stderr(err_buf):
+                rc = tap.main(["summarize", "--json", str(p)])
+        self.assertEqual(rc, 0)
+        data = json.loads(out_buf.getvalue())
+        self.assertEqual(data["frames_parsed"], 0)
+        self.assertEqual(data["completeness"], "no_frames")
+        self.assertIn("WARN: zero MCP frames observed", err_buf.getvalue())
+
+
 class TestSummarizeErrorTaxonomy(unittest.TestCase):
     """An MCP server can fail two distinct ways: a JSON-RPC protocol
     error (the `error` member — malformed/unknown method) and a valid
