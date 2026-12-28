@@ -734,12 +734,22 @@ def _make_handler(remote, log: SessionLog, observer=None, journal=None,
             """
             marker = "http_gate_strict_blocked" if strict_reason else "http_gate_blocked"
             policy_reason = (None if strict_reason else
-                             getattr(journal, "policy_block_reason", lambda _o: None)(observation))
+                             getattr(journal, "policy_block_reason",
+                                     lambda _o: None)(observation))
             if strict_reason:
                 message = ("glassport gate: tools/call blocked — strict mode: "
                            "required evidence unavailable")
             elif policy_reason == "sensitive_input_response":
                 message = ("glassport gate: request blocked — inputResponses "
+                           "carried credential-shaped data")
+            elif policy_reason == "taint_detected":
+                message = ("glassport gate: tools/call blocked — arguments "
+                           "carried a prompt-injection delimiter")
+            elif policy_reason == "schema_violation":
+                message = ("glassport gate: tools/call blocked — arguments "
+                           "violated the declared inputSchema")
+            elif policy_reason == "pii_exfiltration":
+                message = ("glassport gate: tools/call blocked — arguments "
                            "carried credential-shaped data")
             else:
                 message = ("glassport gate: tools/call blocked — the "
@@ -748,7 +758,8 @@ def _make_handler(remote, log: SessionLog, observer=None, journal=None,
             data = {"glassport": marker}
             if strict_reason:
                 data["reason"] = strict_reason
-            elif policy_reason == "sensitive_input_response":
+            elif policy_reason in ("sensitive_input_response", "taint_detected",
+                                   "schema_violation", "pii_exfiltration"):
                 data["reason"] = policy_reason
             body = json.dumps({
                 "jsonrpc": "2.0",

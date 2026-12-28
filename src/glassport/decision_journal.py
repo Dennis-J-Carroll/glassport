@@ -117,9 +117,10 @@ NON_ENFORCEABLE = frozenset({
     "http_observation_unavailable",   # epoch evidence lost/stale/uninterpreted
 })
 
-# Positive-presence rules (such as credential-shaped inputResponses on the
-# request's own bytes) do not depend on a complete tool catalog or prior
-# correlation state. Only actual detector/observation failures veto them.
+# Positive-presence rules (credential-shaped inputResponses, semantic taint,
+# outbound credential exfiltration) rest on bytes directly inside the request
+# frame rather than a declared catalog or prior correlation state. Only actual
+# detector or observation failures veto them.
 _POSITIVE_FINDING_NON_ENFORCEABLE = frozenset({
     "detector_error",
     "http_observation_unavailable",
@@ -378,7 +379,8 @@ class DecisionJournal:
 
     def __init__(self, journal_dir, observer, *, limits: JournalLimits | None = None,
                  mode: str = MODE_OBSERVE, strict: bool = False,
-                 block_sensitive_input_responses: bool = False):
+                 block_sensitive_input_responses: bool = False,
+                 policy_rules: policy.PolicyRules | None = None):
         self.dir = Path(journal_dir)
         self.observer = observer
         self.limits = limits or JournalLimits()
@@ -391,12 +393,25 @@ class DecisionJournal:
             raise ValueError("strict requires gate mode and a boolean value")
         if type(block_sensitive_input_responses) is not bool:
             raise ValueError("block_sensitive_input_responses must be a boolean")
+        if policy_rules is not None and not isinstance(policy_rules, policy.PolicyRules):
+            raise ValueError("policy_rules must be a PolicyRules instance")
         self.transport = getattr(observer, "transport", "http")
         if self.transport not in ("stdio", "http"):
             raise ValueError("unknown journal transport")
         self.mode = mode
         self.strict = strict
-        self.block_sensitive_input_responses = block_sensitive_input_responses
+        base_rules = (policy_rules if policy_rules is not None
+                      else policy.HTTP_GATE_DEFAULT_RULES)
+        effective_ir = (block_sensitive_input_responses
+                        or base_rules.block_sensitive_input_responses)
+        self.block_sensitive_input_responses = effective_ir
+        self.policy_rules = policy.PolicyRules(
+            block_fabricated=base_rules.block_fabricated,
+            block_sensitive_input_responses=effective_ir,
+            block_taint=base_rules.block_taint,
+            block_schema_violation=base_rules.block_schema_violation,
+            block_pii_exfiltration=base_rules.block_pii_exfiltration,
+        )
         self._lock = threading.Lock()
         self._epochs: OrderedDict[str, _EpochJournal] = OrderedDict()
         # One monotonic ordinal across every epoch of this journal: an evicted
@@ -531,6 +546,10 @@ class DecisionJournal:
             **({"transport": "stdio"} if self.transport == "stdio" else {}),
             **({"block_sensitive_input_responses": True}
                if self.block_sensitive_input_responses else {}),
+            # Only persist policy_rules when opt-in parity rules are armed so
+            # default HTTP/stdio journal profiles stay byte-for-byte identical.
+            **({"policy_rules": self.policy_rules.to_profile_dict()}
+               if self.policy_rules.has_parity_rules() else {}),
             "authorization": {"status": "not_evaluated"},
             "detector_engine": DETECTOR_ENGINE_VERSION,
             "pattern_digest": profile.digest,
@@ -573,24 +592,29 @@ class DecisionJournal:
             if any(getattr(a, "subcategory", None) in _POSITIVE_FINDING_NON_ENFORCEABLE
                    for a in annotations):
                 return None
-            decision = policy.decide(
-                event_id, annotations,
-                block_fabricated=True,
-                block_sensitive_input_responses=self.block_sensitive_input_responses,
-            )
+            rules = self.policy_rules.with_candidate_fabricated()
+            decision = policy.decide(event_id, annotations, rules=rules)
             if decision.action is not policy.Action.BLOCK:
                 return None
-            if decision.reason == "sensitive_input_response":
+            if decision.reason in policy.POSITIVE_PRESENCE_REASONS:
                 return decision.reason
             if any(getattr(a, "subcategory", None) in NON_ENFORCEABLE
                    and not _limit_is_this_requests_own_id(a)
                    for a in annotations):
-                if self.block_sensitive_input_responses:
-                    fallback = policy.decide(
-                        event_id, annotations,
+                # Catalog/surface uncertainty vetoes exclusion/schema rules,
+                # but positive-presence rules (sensitive inputResponses, taint,
+                # credential exfiltration) remain proved on the frame's own bytes.
+                if (rules.block_sensitive_input_responses
+                        or rules.block_taint
+                        or rules.block_pii_exfiltration):
+                    pos_rules = policy.PolicyRules(
                         block_fabricated=False,
-                        block_sensitive_input_responses=True,
+                        block_sensitive_input_responses=rules.block_sensitive_input_responses,
+                        block_taint=rules.block_taint,
+                        block_schema_violation=False,
+                        block_pii_exfiltration=rules.block_pii_exfiltration,
                     )
+                    fallback = policy.decide(event_id, annotations, rules=pos_rules)
                     if fallback.action is policy.Action.BLOCK:
                         return fallback.reason
                 return None
@@ -602,10 +626,10 @@ class DecisionJournal:
         """Should the transport actually refuse to forward this frame?
 
         Default: a foldable event, no diagnostic or vetoing annotation, and a
-        proved policy block (fabricated call, or opt-in sensitive
-        inputResponses). Strict: a tools/call with any evidence gap is refused
-        before applying the policy. The admission-parsed request frame
-        identifies a call even if observation failed.
+        proved policy block (fabricated call, opt-in sensitive inputResponses,
+        plus any opted-in parity rules). Strict: a tools/call with any evidence
+        gap is refused before applying policy. The admission-parsed request
+        frame identifies a call even if observation failed.
 
         Pure: reads nothing from disk, writes nothing, and never raises. Every
         unexpected error returns False; transport owns the final refusal.
@@ -665,8 +689,7 @@ class DecisionJournal:
                 # so observation mode could never show what a gate would stop.
                 decision = policy.decide(
                     event_id, annotations,
-                    block_fabricated=True,
-                    block_sensitive_input_responses=self.block_sensitive_input_responses,
+                    rules=self.policy_rules.with_candidate_fabricated(),
                 )
                 action, reason = decision.action.value, decision.reason
                 findings = semantic_findings(annotations, event_id)

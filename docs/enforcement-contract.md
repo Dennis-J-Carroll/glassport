@@ -46,9 +46,12 @@ before upstream delivery.
 
 ## Consequences
 
-- HTTP gate enforces one detector policy rule; stdio gate enforces roughly ten
-  request conditions plus reply quarantine. Equal `gate` spelling does not
-  imply equal enforcement.
+- By default, HTTP gate enforces one detector policy rule (`policy.HTTP_GATE_DEFAULT_RULES`);
+  stdio gate enforces the shared `policy.STDIO_GATE_RULES` plus retry/size/depth
+  checks and reply quarantine. Passing `--enforce-parity` to `glassport gate --transport http`
+  arms `policy.STDIO_GATE_RULES` (semantic taint, declared-schema violations, and
+  outbound credential exfiltration) on the HTTP gate through the same `DetectorEngine`
+  and `policy.decide()` pipeline, with full journal replay equivalence.
 - Logging failure has opposite default enforcement effects: stdio keeps blocking;
   HTTP policy forwarding resumes after `http_log_failed` unless `--strict` is
   set. A journal intent is

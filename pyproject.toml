@@ -59,7 +59,7 @@ Repository = "https://github.com/Dennis-J-Carroll/glassport"
 Issues = "https://github.com/Dennis-J-Carroll/glassport/issues"
 
 [project.scripts]
-glassport = "glassport.tap:cli"
+glassport = "glassport.cli:cli"
 
 [tool.setuptools.packages.find]
 where = ["src"]
