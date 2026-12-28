@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   bundle-artifact:
     runs-on: ubuntu-latest
@@ -38,12 +42,26 @@ jobs:
     # README claims "OS Independent"; CI must prove it, not just classify it
     # (roadmap H1.06). POSIX-only semantics (symlinks, st_mode) carry
     # explicit skipUnless guards so Windows runs skip cleanly.
+    # Full Python 3.10-3.13 coverage runs on ubuntu-latest; macos-latest and
+    # windows-latest verify cross-OS compatibility on 3.12 without queuing four
+    # concurrent macOS runners per push/PR.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v5
 
@@ -83,7 +101,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: advise / report / sarif / redaction / serve / provenance / http red-team grills
+      - name: advise / report / sarif / redaction / serve / provenance / http / modern red-team grills
         run: |
           PYTHONPATH=src python dogfood/eval_advise_redteam.py
           PYTHONPATH=src python dogfood/eval_report_redteam.py
@@ -94,6 +112,7 @@ jobs:
           PYTHONPATH=src python dogfood/eval_provenance_redteam.py
           PYTHONPATH=src python dogfood/eval_http_tap_redteam.py
           PYTHONPATH=src python dogfood/eval_http_relay_redteam.py
+          PYTHONPATH=src python dogfood/eval_modern_redteam.py
 
   # "The tap is dumb and fast" needs numbers: benchmark the three hot
   # analysis paths on a 10k-frame synthetic session. Ceilings carry ~20x

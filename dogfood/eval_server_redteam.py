@@ -34,7 +34,7 @@ def call_audit(path_arg: str, root: str) -> dict:
     return json.loads(out.getvalue())["result"]
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     with tempfile.TemporaryDirectory() as root, \
             tempfile.TemporaryDirectory() as outside:
         benign = Path(root) / "srv.py"
@@ -76,11 +76,12 @@ def run() -> int:
     for name, ok, detail in checks:
         all_ok &= ok
         lines.append(f"| {name} | {'PASS' if ok else 'FAIL'} | {detail} |")
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    Path(FINDINGS).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        Path(FINDINGS).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))
