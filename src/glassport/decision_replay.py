@@ -172,6 +172,26 @@ def verify_journal(journal_path, wire_path, *, patterns=None) -> ReplayResult:
     if type(block_sensitive_ir) is not bool:
         return _unsupported("profile_invalid_block_sensitive_input_responses",
                             epoch, recorded_engine)
+    raw_rules = profile.get("policy_rules")
+    if raw_rules is None:
+        replay_rules = policy.PolicyRules(
+            block_fabricated=True,
+            block_sensitive_input_responses=block_sensitive_ir,
+        )
+    else:
+        expected_rule_keys = {"block_taint", "block_schema_violation",
+                              "block_pii_exfiltration"}
+        if (not isinstance(raw_rules, dict)
+                or set(raw_rules) != expected_rule_keys
+                or any(type(v) is not bool for v in raw_rules.values())):
+            return _unsupported("profile_invalid_policy_rules", epoch, recorded_engine)
+        replay_rules = policy.PolicyRules(
+            block_fabricated=True,
+            block_sensitive_input_responses=block_sensitive_ir,
+            block_taint=raw_rules["block_taint"],
+            block_schema_violation=raw_rules["block_schema_violation"],
+            block_pii_exfiltration=raw_rules["block_pii_exfiltration"],
+        )
     if profile.get("authorization") != {"status": "not_evaluated"}:
         return _unsupported("profile_invalid_authorization", epoch, recorded_engine)
 
@@ -310,11 +330,7 @@ def verify_journal(journal_path, wire_path, *, patterns=None) -> ReplayResult:
         # gate-mode ones. Mode needs no branch here precisely because the
         # candidate is mode-independent; what a gate additionally *did* with it
         # lives in the delivery records, which equivalence does not re-execute.
-        decision = policy.decide(
-            event.id, annotations,
-            block_fabricated=True,
-            block_sensitive_input_responses=block_sensitive_ir,
-        )
+        decision = policy.decide(event.id, annotations, rules=replay_rules)
         problems = []
         if faults:
             problems.append("unrecorded_fault")
