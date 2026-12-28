@@ -212,7 +212,7 @@ def p4_deprecated_not_echoed() -> tuple[bool, str]:
     return ok, detail
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     os.makedirs(LOG_DIR, exist_ok=True)
 
     checks = [
@@ -256,11 +256,12 @@ def run() -> int:
               "leak into findings (P4).",
               ""]
 
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    with open(FINDINGS, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        with open(FINDINGS, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))

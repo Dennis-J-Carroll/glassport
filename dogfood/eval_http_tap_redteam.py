@@ -295,7 +295,7 @@ def h4_exception_message_to_client() -> tuple[bool, str]:
     return ok, detail
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     checks = [
         ("H1 multi-line data: loses newline separator", h1_multiline_data_corrupted()),
         ("H2 event:/id:/comment lines dropped from log", h2_nondata_fields_dropped()),
@@ -339,11 +339,12 @@ def run() -> int:
               "bytes from the remote URL or transport error (H4).",
               ""]
 
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    with open(FINDINGS, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        with open(FINDINGS, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))

@@ -23,7 +23,7 @@ LOG_DIR = "dogfood/logs/advise-redteam"
 FINDINGS = "dogfood/findings/advise-redteam.md"
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     os.makedirs(LOG_DIR, exist_ok=True)
     session = rf.write_hostile_session(os.path.join(LOG_DIR, "session.jsonl"))
 
@@ -156,11 +156,12 @@ def run() -> int:
         "",
     ]
 
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    with open(FINDINGS, "w") as fh:
-        fh.write("\n".join(lines) + "\n")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        with open(FINDINGS, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))

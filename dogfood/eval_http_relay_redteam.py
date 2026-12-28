@@ -854,7 +854,7 @@ CASES = [
 ]
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     all_ok = True
     rows = []
     for name, fn in CASES:
@@ -866,14 +866,15 @@ def run() -> int:
         print(f"[{'PASS' if ok else 'FAIL'}] {name} — {detail}")
         rows.append((name, ok, detail))
 
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    with open(FINDINGS, "w", encoding="utf-8") as fh:
-        fh.write("# http-relay red-team — findings\n\n")
-        fh.write("| row | result | detail |\n|---|---|---|\n")
-        for name, ok, detail in rows:
-            fh.write(f"| {name} | {'PASS' if ok else 'FAIL'} | {detail} |\n")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        with open(FINDINGS, "w", encoding="utf-8") as fh:
+            fh.write("# http-relay red-team — findings\n\n")
+            fh.write("| row | result | detail |\n|---|---|---|\n")
+            for name, ok, detail in rows:
+                fh.write(f"| {name} | {'PASS' if ok else 'FAIL'} | {detail} |\n")
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))

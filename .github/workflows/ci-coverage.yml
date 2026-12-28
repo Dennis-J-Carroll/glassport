@@ -11,6 +11,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   coverage:
     runs-on: ubuntu-latest
@@ -70,7 +74,7 @@ jobs:
       # low-value UI tests.
       - name: Core pipeline coverage gate (>=85%)
         run: |
-          CORE="src/glassport/detectors.py,src/glassport/audit.py,src/glassport/sarif.py,src/glassport/interaction_trace.py,src/glassport/session.py,src/glassport/http_sessions.py,src/glassport/incremental.py,src/glassport/policy.py,src/glassport/decision_journal.py,src/glassport/decision_replay.py,src/glassport/adapters/mcp_session.py,src/glassport/adapters/mcp_http.py,src/glassport/adapters/streaming.py,src/glassport/advise.py,src/glassport/health.py,src/glassport/prune.py"
+          CORE="src/glassport/detectors.py,src/glassport/audit.py,src/glassport/sarif.py,src/glassport/interaction_trace.py,src/glassport/session.py,src/glassport/http_sessions.py,src/glassport/stdio_sessions.py,src/glassport/incremental.py,src/glassport/policy.py,src/glassport/decision_journal.py,src/glassport/decision_replay.py,src/glassport/bundle.py,src/glassport/probe.py,src/glassport/provenance.py,src/glassport/attestation.py,src/glassport/evidence.py,src/glassport/finding_ids.py,src/glassport/limits.py,src/glassport/adapters/mcp_session.py,src/glassport/adapters/mcp_http.py,src/glassport/adapters/streaming.py,src/glassport/advise.py,src/glassport/health.py,src/glassport/prune.py"
           python -m coverage report --fail-under=85 --include="$CORE"
 
       # INFORMATIONAL — whole-package coverage, including the CLI/UI layer.

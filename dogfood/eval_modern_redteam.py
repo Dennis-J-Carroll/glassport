@@ -191,13 +191,18 @@ def probe(root: Path, *, mode="modern", era="auto", calls: list | None = None):
 
 
 def main() -> int:
+    args = list(sys.argv[1:])
+    write_findings = False
+    if "--write-findings" in args:
+        args.remove("--write-findings")
+        write_findings = True
     answer_path = None
-    if len(sys.argv) == 2 and sys.argv[1] == "--emit-challenge":
+    if len(args) == 1 and args[0] == "--emit-challenge" and not write_findings:
         return emit_challenge()
-    if len(sys.argv) == 3 and sys.argv[1] == "--analyst-answer":
-        answer_path = Path(sys.argv[2])
-    elif len(sys.argv) != 1:
-        print("usage: eval_modern_redteam.py [--emit-challenge|--analyst-answer PATH]",
+    if len(args) == 2 and args[0] == "--analyst-answer":
+        answer_path = Path(args[1])
+    elif args:
+        print("usage: eval_modern_redteam.py [--write-findings] [--emit-challenge|--analyst-answer PATH]",
               file=sys.stderr)
         return 2
     oracle = Oracle()
@@ -550,11 +555,13 @@ def main() -> int:
             oracle.check("Layer 2 analyst", score_analyst(answer_path, key),
                          "12 exact findings; 3 silent traps", "scored answer file")
 
-    doc = oracle.render(notes)
-    FINDINGS.write_text(doc, encoding="utf-8")
+    if write_findings:
+        doc = oracle.render(notes)
+        FINDINGS.write_text(doc, encoding="utf-8")
     for row, good, expected, actual, _ in oracle.rows:
         print(f"{'PASS' if good else 'FAIL'} {row}: expected {expected}; actual {actual}")
-    print(f"Findings: {FINDINGS}")
+    if write_findings:
+        print(f"Findings: {FINDINGS}")
     return 0 if all(item[1] for item in oracle.rows) else 1
 
 

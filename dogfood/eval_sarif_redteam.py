@@ -33,7 +33,7 @@ from dogfood import oracle, redteam_fixtures as rf
 FINDINGS = "dogfood/findings/sarif-redteam.md"
 
 
-def run() -> int:
+def run(*, write_findings: bool = False) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = rf.write_audit_fixture(tmp)           # dir named like the ghp_ token
         static_doc = sarif.render_sarif(audit.audit_path(root), base="srv")
@@ -94,11 +94,12 @@ def run() -> int:
               "R14.",
               ""]
 
-    os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
-    with open(FINDINGS, "w") as fh:
-        fh.write("\n".join(lines) + "\n")
+    if write_findings:
+        os.makedirs(os.path.dirname(FINDINGS), exist_ok=True)
+        with open(FINDINGS, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
     return 0 if all_ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(write_findings="--write-findings" in sys.argv[1:]))
