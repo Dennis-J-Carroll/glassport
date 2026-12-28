@@ -68,7 +68,7 @@ jobs:
 
       # HARD GATE — the core detection/analysis pipeline. These modules decide
       # whether the wire is honest; correctness there is load-bearing, so they
-      # must not regress below 85%. The thin CLI (tap.py) and the UI layer
+      # must not regress below 85%. The CLI/stdio relay (cli.py/tap.py) and the UI layer
       # (tui/console/server) are intentionally excluded — gating them would
       # penalize the doctrine's judgment/plumbing separation and force
       # low-value UI tests.
