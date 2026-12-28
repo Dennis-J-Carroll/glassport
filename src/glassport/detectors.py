@@ -277,6 +277,7 @@ def _taint_for_event(e: Event) -> list[Annotation]:
 _GATE_BLOCK_WHY = {
     None: "outside the declared surface",
     "pii_exfiltration": "its params carried a credential",
+    "sensitive_input_response": "its inputResponses carried a credential",
     "taint_detected": "its params carried a prompt-injection delimiter",
     "schema_violation": "its arguments violated the declared inputSchema",
     "retry_loop_exceeded": "an identical call repeated past the retry limit",

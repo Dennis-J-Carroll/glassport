@@ -27,13 +27,15 @@ class Decision:
     reason: str
 
 
-def _select_action(findings: tuple[Annotation, ...], block_fabricated: bool) -> Action:
-    """Warn for severity 1+ and optionally block observed fabricated calls.
+def _select_action(findings: tuple[Annotation, ...], block_fabricated: bool,
+                   block_sensitive_input_responses: bool = False) -> tuple[Action, str]:
+    """Warn for severity 1+ and optionally block selected severity-3 findings.
 
     Findings already belong to the current event and exclude informational
-    records. Blocking must require severity 3, hallucination kind, subcategory
-    fabricated_tool_call, and metadata no_declaration_seen explicitly False.
-    Severity-1 warnings keep missing-evidence observations visible.
+    records. Fabricated-call blocking requires severity 3, hallucination kind,
+    subcategory fabricated_tool_call, and metadata no_declaration_seen
+    explicitly False. Sensitive inputResponses blocking requires severity 3,
+    divergence kind, and subcategory input_response_sensitive.
     """
     if block_fabricated and any(
         a.severity == 3 and a.kind == AnnotationKind.HALLUCINATION
@@ -41,29 +43,36 @@ def _select_action(findings: tuple[Annotation, ...], block_fabricated: bool) -> 
         and a.metadata.get("no_declaration_seen") is False
         for a in findings
     ):
-        return Action.BLOCK
-    return Action.WARN if findings else Action.ALLOW
+        return Action.BLOCK, "outside_observed_surface"
+    if block_sensitive_input_responses and any(
+        a.severity == 3 and a.kind == AnnotationKind.DIVERGENCE
+        and a.subcategory == "input_response_sensitive"
+        for a in findings
+    ):
+        return Action.BLOCK, "sensitive_input_response"
+    if findings:
+        return Action.WARN, "observed_findings"
+    return Action.ALLOW, "no_actionable_findings"
 
 
 def decide(event_id: str, annotations: Iterable[Annotation], *,
-           block_fabricated: bool = False) -> Decision:
+           block_fabricated: bool = False,
+           block_sensitive_input_responses: bool = False) -> Decision:
     """Select an action for one event; observation is the default.
 
     Only positive-severity, non-INFO findings linked to this event participate.
     Pass engine-produced annotations, never peer-supplied purported findings.
-    The optional blocking rule applies only to proved declared-surface
-    divergence, not to all severity-3 findings. No traffic is changed here.
+    Optional blocking rules apply only to their explicitly enabled categories,
+    never to all severity-3 findings. No traffic is changed here.
     """
     if not isinstance(event_id, str) or not event_id:
         raise ValueError("policy requires a nonempty event id")
     if type(block_fabricated) is not bool:
         raise ValueError("block_fabricated must be a boolean")
+    if type(block_sensitive_input_responses) is not bool:
+        raise ValueError("block_sensitive_input_responses must be a boolean")
     findings = tuple(a for a in annotations if a.event_id == event_id
                      and a.kind != AnnotationKind.INFO and a.severity > 0)
-    action = _select_action(findings, block_fabricated)
-    reason = {
-        Action.ALLOW: "no_actionable_findings",
-        Action.WARN: "observed_findings",
-        Action.BLOCK: "outside_observed_surface",
-    }[action]
+    action, reason = _select_action(
+        findings, block_fabricated, block_sensitive_input_responses)
     return Decision(action, event_id, tuple(sorted({a.id for a in findings})), reason)

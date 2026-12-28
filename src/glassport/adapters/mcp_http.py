@@ -221,7 +221,14 @@ LEGACY_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")
 ENDPOINT_ERAS = ("auto", "legacy", "modern")
 _META_VERSION = "io.modelcontextprotocol/protocolVersion"
 # Methods whose params field is mirrored into Mcp-Name (2026-07-28).
-_MIRRORED_NAME = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
+_MIRRORED_NAME = {
+    "tools/call": "name",
+    "prompts/get": "name",
+    "resources/read": "uri",
+    "tasks/get": "taskId",
+    "tasks/update": "taskId",
+    "tasks/cancel": "taskId",
+}
 _SAFE_VERSION = re.compile(r"[0-9A-Za-z._-]{1,32}")
 _HANDLER_TIMEOUT = 30         # drop a stalled client so it can't pin a thread
 
@@ -632,7 +639,8 @@ def _modern_problem(frame: dict, headers, era: str):
     if field is not None:
         names = headers.get_all("Mcp-Name") or []
         decoded = _decode_mirrored(names[0]) if len(names) == 1 else None
-        if decoded is None or decoded != params.get(field):
+        expected = params.get(field) if isinstance(params, dict) else None
+        if decoded is None or not isinstance(expected, str) or decoded != expected:
             return -32020, "Mcp-Name header does not match the request", None
     return None
 
@@ -725,14 +733,23 @@ def _make_handler(remote, log: SessionLog, observer=None, journal=None,
             journal carry that evidence instead.
             """
             marker = "http_gate_strict_blocked" if strict_reason else "http_gate_blocked"
-            message = (("glassport gate: tools/call blocked — strict mode: "
-                        "required evidence unavailable") if strict_reason else
-                       ("glassport gate: tools/call blocked — the "
-                        "requested tool is outside the surface this "
-                        "server declared"))
+            policy_reason = (None if strict_reason else
+                             getattr(journal, "policy_block_reason", lambda _o: None)(observation))
+            if strict_reason:
+                message = ("glassport gate: tools/call blocked — strict mode: "
+                           "required evidence unavailable")
+            elif policy_reason == "sensitive_input_response":
+                message = ("glassport gate: request blocked — inputResponses "
+                           "carried credential-shaped data")
+            else:
+                message = ("glassport gate: tools/call blocked — the "
+                           "requested tool is outside the surface this "
+                           "server declared")
             data = {"glassport": marker}
             if strict_reason:
                 data["reason"] = strict_reason
+            elif policy_reason == "sensitive_input_response":
+                data["reason"] = policy_reason
             body = json.dumps({
                 "jsonrpc": "2.0",
                 "id": _blockable_id(observation, self._request_frame),

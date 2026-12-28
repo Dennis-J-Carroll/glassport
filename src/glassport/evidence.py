@@ -33,7 +33,7 @@ _GAP_REASONS = frozenset({
 _POLICY_REASONS = frozenset({
     "attestation_failed", "params_too_deep", "params_too_large",
     "retry_loop_exceeded", "taint_detected", "schema_violation",
-    "pii_exfiltration", "gate_blocked",
+    "pii_exfiltration", "sensitive_input_response", "gate_blocked",
 })
 GATE_REASONS = _ADMISSION_REASONS | _GAP_REASONS | _POLICY_REASONS
 GATE_ACTIONS = frozenset({
