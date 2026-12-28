@@ -205,16 +205,31 @@ class UIState:
     search_query: str = ""           # persists after accept, for n/N
     drift_open: bool = False         # drift side panel visible
     overlay_mode: str = "frame"      # "frame" | "drift"
+    severity_floor: int = 0          # 0=all, 1=sev>=1, 2=sev>=2, 3=sev=3
 
 
-def search_matches(vm: ViewModel, query: str, focus: str) -> list[int]:
+def visible_findings(vm: ViewModel, severity_floor: int = 0) -> list[FindingRow]:
+    """Findings passing the active severity floor (0 returns all)."""
+    if severity_floor <= 0:
+        return vm.findings
+    return [f for f in vm.findings if f.severity >= severity_floor]
+
+
+def severity_filter_label(severity_floor: int) -> str:
+    """Human-readable label for the findings severity floor."""
+    return {0: "all", 1: "sev>=1", 2: "sev>=2", 3: "sev=3"}.get(
+        severity_floor, f"sev>={severity_floor}")
+
+
+def search_matches(vm: ViewModel, query: str, focus: str,
+                   severity_floor: int = 0) -> list[int]:
     """Indices of rows whose text contains `query`, case-insensitive.
     Operates on already-sanitized row text — never raw server bytes —
     so search adds no new attack surface. Empty query matches nothing."""
     if not query:
         return []
     q = query.lower()
-    rows = vm.rows if focus == "timeline" else vm.findings
+    rows = vm.rows if focus == "timeline" else visible_findings(vm, severity_floor)
     return [i for i, r in enumerate(rows) if q in r.text.lower()]
 
 
@@ -279,7 +294,8 @@ def close_tab(tabs: Tabs) -> Tabs:
 def reduce(state: UIState, action: str, vm: ViewModel) -> UIState:
     """Apply one semantic action to state, in place (curses-free and
     deterministic; returns the same object for chaining)."""
-    n = len(vm.rows) if state.focus == "timeline" else len(vm.findings)
+    findings = visible_findings(vm, state.severity_floor)
+    n = len(vm.rows) if state.focus == "timeline" else len(findings)
     last = max(0, n - 1)
 
     # selected persists across re-ingests while lists change underneath:
@@ -305,7 +321,8 @@ def reduce(state: UIState, action: str, vm: ViewModel) -> UIState:
     if state.search_input:
         if action.startswith("input:"):
             state.search_query += action[len("input:"):]
-            hits = search_matches(vm, state.search_query, state.focus)
+            hits = search_matches(vm, state.search_query, state.focus,
+                                  state.severity_floor)
             if hits:                     # jump live while typing
                 state.selected = hits[0]
                 if state.focus == "timeline":
@@ -324,7 +341,8 @@ def reduce(state: UIState, action: str, vm: ViewModel) -> UIState:
         state.search_query = ""
         return state
     if action in ("search_next", "search_prev"):
-        hits = search_matches(vm, state.search_query, state.focus)
+        hits = search_matches(vm, state.search_query, state.focus,
+                              state.severity_floor)
         if hits:
             if action == "search_next":
                 state.selected = next(
@@ -357,6 +375,11 @@ def reduce(state: UIState, action: str, vm: ViewModel) -> UIState:
     elif action == "tab":
         state.focus = "findings" if state.focus == "timeline" else "timeline"
         state.selected = 0
+    elif action == "severity_filter":
+        state.severity_floor = (state.severity_floor + 1) % 4
+        if state.focus == "findings":
+            filtered = visible_findings(vm, state.severity_floor)
+            state.selected = min(state.selected, max(0, len(filtered) - 1))
     elif action == "drift":
         state.drift_open = not state.drift_open
     elif action == "drift_full":
@@ -376,9 +399,9 @@ def reduce(state: UIState, action: str, vm: ViewModel) -> UIState:
             state.overlay_open = True
             state.overlay_mode = "frame"
             state.overlay_scroll = 0
-        elif state.focus == "findings" and vm.findings:
+        elif state.focus == "findings" and findings:
             state.focus = "timeline"
-            state.selected = vm.findings[state.selected].row_index
+            state.selected = findings[state.selected].row_index
             state.follow = False
     return state
 
@@ -397,6 +420,7 @@ def build_help_lines() -> list:
         (0, "selection"),
         "  enter          expand timeline row / jump from finding",
         "  tab            switch focus timeline <-> findings",
+        "  s              cycle findings severity filter (all / sev>=1 / sev>=2 / sev=3)",
         "  mouse          click selects · wheel scrolls · click closes overlay",
         (0, "search"),
         "  /              open incremental search",
@@ -515,9 +539,10 @@ class Layout:
     n_findings: int      # findings entries shown (<= 5)
 
 
-def layout(h: int, vm: ViewModel, many_tabs: bool) -> Layout:
+def layout(h: int, vm: ViewModel, many_tabs: bool,
+           severity_floor: int = 0) -> Layout:
     strip_h = 1 if many_tabs else 0
-    n_findings = min(len(vm.findings), 5)
+    n_findings = min(len(visible_findings(vm, severity_floor)), 5)
     findings_h = (n_findings + 1) if n_findings else 0
     tl_top = 2 + strip_h
     tl_h = max(1, (h - 1) - findings_h - tl_top)
@@ -645,6 +670,7 @@ KEYMAP = {
     ord("d"): "drift", ord("D"): "drift_full",
     ord("a"): "audit",
     ord("!"): "gate_toggle",
+    ord("s"): "severity_filter",
     ord("?"): "help",
 }
 
@@ -750,8 +776,9 @@ def _draw_dashboard(curses, scr, vm, state, tabs=None, drift_lines=None,
         _put(scr, 2, 0, " " + format_tab_strip(tabs),
              _attr(curses, C_DIM, dim=True))
 
-    lo = layout(h, vm, many_tabs)
+    lo = layout(h, vm, many_tabs, state.severity_floor)
     n_findings, tl_top, tl_h = lo.n_findings, lo.tl_top, lo.tl_h
+    findings = visible_findings(vm, state.severity_floor)
 
     hits = set(search_matches(vm, state.search_query, "timeline")) \
         if state.search_query else set()
@@ -775,11 +802,13 @@ def _draw_dashboard(curses, scr, vm, state, tabs=None, drift_lines=None,
 
     if n_findings:
         fy = lo.findings_top
+        label = (" findings " if state.severity_floor == 0
+                 else f" findings [{severity_filter_label(state.severity_floor)}] ")
         _put(scr, fy, 0,
-             "─" * 18 + " findings " + "─" * max(0, w - 30),
+             "─" * 18 + label + "─" * max(0, w - 20 - len(label)),
              _attr(curses, C_DIM, dim=True))
         for i in range(n_findings):
-            f = vm.findings[i]
+            f = findings[i]
             attr = _row_attr(curses, f)
             if state.focus == "findings" and i == state.selected:
                 attr |= curses.A_REVERSE
@@ -930,7 +959,7 @@ def _dashboard_loop(curses, scr, tabs: Tabs,
             elif bstate & (curses.BUTTON1_CLICKED
                            | curses.BUTTON1_PRESSED):
                 h, _w = scr.getmaxyx()
-                lo = layout(h, vm, len(tabs.tabs) > 1)
+                lo = layout(h, vm, len(tabs.tabs) > 1, state.severity_floor)
                 first = first_visible(state, vm, lo.tl_h)
                 hit = hit_test(my, lo, first, vm)
                 if hit is not None:
