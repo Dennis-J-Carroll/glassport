@@ -931,5 +931,65 @@ class TestColorSystem(unittest.TestCase):
         self.assertEqual(attr & 0xFF, tui.C_DIM * 10)
 
 
+class TestSeverityFilter(unittest.TestCase):
+    """Issue #41: `s` cycles findings severity floor (all / sev>=1 / sev>=2 / sev=3)."""
+
+    def _vm(self) -> tui.ViewModel:
+        rows = [tui.TimelineRow(text=f"row {i}", severity=0, is_info=False)
+                for i in range(6)]
+        findings = [
+            tui.FindingRow(text="sev 3  fab: a", severity=3, is_info=False, row_index=5),
+            tui.FindingRow(text="sev 2  schema: b", severity=2, is_info=False, row_index=4),
+            tui.FindingRow(text="sev 1  note: c", severity=1, is_info=False, row_index=3),
+            tui.FindingRow(text="sev 0  gate: d", severity=0, is_info=True, row_index=2),
+        ]
+        return tui.ViewModel(title="srv", live=False, declared=[],
+                             counters={"frames": 6, "fabricated": 1,
+                                       "violations": 2, "server_requests": 0},
+                             gate_on=False, rows=rows, findings=findings)
+
+    def test_s_key_maps_to_severity_filter_and_is_in_help(self):
+        self.assertEqual(tui.KEYMAP[ord("s")], "severity_filter")
+        help_text = "\n".join(x[1] if isinstance(x, tuple) else x
+                              for x in tui.build_help_lines())
+        self.assertIn("severity filter", help_text)
+
+    def test_reducer_cycles_floor_all_to_sev3_and_wraps(self):
+        vm = self._vm()
+        st = tui.UIState()
+        self.assertEqual(st.severity_floor, 0)
+        self.assertEqual(tui.severity_filter_label(st.severity_floor), "all")
+        for expected_floor, expected_label, expected_count in (
+            (1, "sev>=1", 3),
+            (2, "sev>=2", 2),
+            (3, "sev=3", 1),
+            (0, "all", 4),
+        ):
+            tui.reduce(st, "severity_filter", vm)
+            self.assertEqual(st.severity_floor, expected_floor)
+            self.assertEqual(tui.severity_filter_label(st.severity_floor), expected_label)
+            self.assertEqual(len(tui.visible_findings(vm, st.severity_floor)), expected_count)
+
+    def test_selection_clamps_and_enter_jumps_to_filtered_finding(self):
+        vm = self._vm()
+        st = tui.UIState(focus="findings", selected=3)
+        tui.reduce(st, "severity_filter", vm)   # sev>=1 -> 3 items, selected clamps to 2
+        self.assertEqual(st.selected, 2)
+        tui.reduce(st, "severity_filter", vm)   # sev>=2 -> 2 items, selected clamps to 1
+        self.assertEqual(st.selected, 1)
+        tui.reduce(st, "enter", vm)
+        self.assertEqual(st.focus, "timeline")
+        self.assertEqual(st.selected, 4)        # row_index of sev 2 finding
+
+    def test_layout_and_search_respect_severity_floor(self):
+        vm = self._vm()
+        lo_all = tui.layout(24, vm, False, severity_floor=0)
+        lo_hot = tui.layout(24, vm, False, severity_floor=3)
+        self.assertEqual(lo_all.n_findings, 4)
+        self.assertEqual(lo_hot.n_findings, 1)
+        self.assertEqual(tui.search_matches(vm, "schema", "findings", severity_floor=2), [1])
+        self.assertEqual(tui.search_matches(vm, "schema", "findings", severity_floor=3), [])
+
+
 if __name__ == "__main__":
     unittest.main()

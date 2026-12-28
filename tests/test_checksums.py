@@ -129,5 +129,58 @@ class TestPrecisionRecallCorpus(TestChecksumBase):
         self.assertEqual(fp, 0)
 
 
+def _make_iban(country: str, bban: str) -> str:
+    """Compute a valid ISO 13616 MOD-97-10 IBAN for (country, bban)."""
+    rearranged = bban + country + "00"
+    digits = "".join(str(ord(c) - 55) if c.isalpha() else c for c in rearranged)
+    check = 98 - (int(digits) % 97)
+    return f"{country}{check:02d}{bban}"
+
+
+def _corrupt_iban(iban: str) -> str:
+    """Flip the two check digits so MOD-97-10 fails while format stays valid."""
+    bad_check = (int(iban[2:4]) % 97) + 1
+    if bad_check == int(iban[2:4]):
+        bad_check = (bad_check % 97) + 1
+    return f"{iban[:2]}{bad_check:02d}{iban[4:]}"
+
+
+class TestEuBankingPack(TestChecksumBase):
+    """Issue #39: opt-in DE/FR/NL IBAN + BIC pattern set."""
+
+    EU_PACK = (Path(__file__).resolve().parent.parent
+               / "examples" / "pii-eu-banking.json")
+
+    def test_valid_de_fr_nl_ibans_flagged_and_invalid_culled(self):
+        detectors.load_pii_patterns_from_json(str(self.EU_PACK))
+        cases = [
+            ("eu_iban_de", _make_iban("DE", "370400440532013000")),
+            ("eu_iban_fr", _make_iban("FR", "20041010050500013M02606")),
+            ("eu_iban_nl", _make_iban("NL", "ABNA0417164300")),
+        ]
+        for category, valid in cases:
+            with self.subTest(category=category, mode="compact"):
+                anns = self.exfil({"iban": valid})
+                self.assertIn(category, self.categories(anns))
+            spaced = " ".join(valid[i:i + 4] for i in range(0, len(valid), 4))
+            with self.subTest(category=category, mode="spaced"):
+                anns = self.exfil({"iban": spaced})
+                self.assertIn(category, self.categories(anns))
+            with self.subTest(category=category, mode="corrupted"):
+                anns = self.exfil({"iban": _corrupt_iban(valid)})
+                self.assertNotIn(category, self.categories(anns))
+
+    def test_valid_bic_flagged_and_non_bic_ignored(self):
+        detectors.load_pii_patterns_from_json(str(self.EU_PACK))
+        for bic in ("DEUTDEFF", "COBADEFFXXX", "BNPAFRPP", "INGBNL2A"):
+            with self.subTest(bic=bic):
+                anns = self.exfil({"bic": bic})
+                self.assertIn("eu_swift_bic", self.categories(anns))
+        for benign in ("lowercase", "DEUTDE01", "DEUTUS33", "NOTABIC12345"):
+            with self.subTest(benign=benign):
+                anns = self.exfil({"note": benign})
+                self.assertNotIn("eu_swift_bic", self.categories(anns))
+
+
 if __name__ == "__main__":
     unittest.main()
