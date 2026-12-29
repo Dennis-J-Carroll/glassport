@@ -23,7 +23,7 @@ glassport probe -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 - **Real sessions:** `glassport wrap -- <server command>` in your MCP client config, then `glassport report <session.jsonl>`.
-- **Enforcement:** `glassport gate -- <server command>` blocks selected stdio calls; HTTP gate has a narrower default rule set, with opt-in `--strict` for missing evidence. See the [per-path enforcement contract](docs/enforcement-contract.md).
+- **Enforcement:** `glassport gate -- <server command>` blocks selected stdio calls; HTTP gate defaults to proved out-of-surface calls, with opt-in `--strict`, `--block-sensitive-input-responses`, and `--enforce-parity` (taint, schema, credential exfiltration). See the [per-path enforcement contract](docs/enforcement-contract.md).
 - **Decision bundles:** `glassport bundle` packages wire logs, journals, SARIF, limits, and optional signatures. Clean HTTP, stdio gate, and `wrap --journal` captures can verify analysis and delivery linkage. Plain stdio wrap remains passive without a journal. Stdio-only gate checks carry an explicit replay limit. See [bundle format and verification](docs/bundle.md).
 - **CI:** `glassport audit <path> --sarif` reads server source without running it and uploads to the GitHub Security tab.
 
@@ -35,7 +35,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: Dennis-J-Carroll/glassport@v0.12.0
+  - uses: Dennis-J-Carroll/glassport@v0.13.0
     with:
       audit-path: src
 ```

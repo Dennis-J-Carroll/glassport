@@ -7,13 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [Unreleased]
 
 ### Added
+- enforce MCP 2026-07-28 taskId agreement and opt-in sensitive inputResponses blocking (#143)
+- add EU banking PII pack (#39) and TUI severity filter (#41) (#142)
+
+### Changed
+- extract CLI into cli.py and align gate policy across transports (#144)
+
+## [0.12.0] - 2026-12-28
+
+### Added
 - analyze MCP 2026-07-28 surfaces and add modern red-team harness (#138)
 
 ### Fixed
-- close probe subprocess pipes and clean up stale docs/comments
-- refuse clean pass on zero-frame sessions in detect, summarize, and report (#107)
 - say when a clean result exercised no tools (#137)
 - give incomplete probes stage-specific hints (#135)
+
+### Changed
+- prepare 0.12.0 (Issue #107 zero-frame honesty, probe pipe cleanup, changelog) (#141)
 
 ### Internal
 - harden workflows, add modern red-team grill, and keep findings clean (#140)
