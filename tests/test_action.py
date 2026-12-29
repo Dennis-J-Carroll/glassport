@@ -35,6 +35,30 @@ class TestActionMetadata(unittest.TestCase):
             self.assertRegex(ref, r"^[\w-]+/[\w-]+(?:/[\w-]+)?@[0-9a-f]{40}$")
             self.assertRegex(comment, r"# v\d")
 
+    def test_marketplace_metadata_and_branding(self):
+        text = ACTION.read_text(encoding="utf-8")
+        name_m = re.search(r"^name:\s*(.+)$", text, re.MULTILINE)
+        desc_m = re.search(r"^description:\s*(.+)$", text, re.MULTILINE)
+        icon_m = re.search(r"^\s+icon:\s*(\S+)$", text, re.MULTILINE)
+        color_m = re.search(r"^\s+color:\s*(\S+)$", text, re.MULTILINE)
+        self.assertIsNotNone(name_m)
+        self.assertIsNotNone(desc_m)
+        self.assertLessEqual(len(name_m.group(1).strip()), 100)
+        self.assertLessEqual(len(desc_m.group(1).strip()), 125)
+        self.assertIsNotNone(icon_m)
+        self.assertIn(color_m.group(1), {"white", "yellow", "blue", "green",
+                                         "orange", "red", "purple", "gray-dark"})
+        self.assertTrue((ROOT / "LICENSE").is_file())
+        self.assertTrue((ROOT / "README.md").is_file())
+
+    def test_release_workflow_ignores_floating_major_tags(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8")
+        # Must match semver vX.Y.Z only so floating `v0` / `v1` tags never trigger PyPI publish.
+        self.assertIn('tags: ["v*.*.*"]', release)
+        self.assertNotIn('tags: ["v*"]', release)
+        self.assertIn("Update floating major Action tag", release)
+
 
 class TestActionValidation(unittest.TestCase):
     def run_validation(self, workspace: Path, audit: str = "", bundle: str = ""):

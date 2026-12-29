@@ -35,11 +35,11 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: Dennis-J-Carroll/glassport@v0.13.0
+  - uses: Dennis-J-Carroll/glassport@v0 # or pin @v0.13.0 / a full commit SHA
     with:
       audit-path: src
 ```
 
-Pin the action to a full commit SHA for stable builds; a release tag also works. The caller grants `security-events: write`. See the [CI guide](docs/guide.md#ci-integration) for bundle verification, failure policies, and fork PR behavior.
+`@v0` floats across `0.x` releases; pin to a release tag (`@v0.13.0`) or a full commit SHA for reproducible builds. The caller grants `security-events: write`. See the [CI guide](docs/guide.md#ci-integration) for bundle verification, failure policies, and fork PR behavior.
 
 **[Deeper docs →](https://github.com/Dennis-J-Carroll/glassport/blob/main/docs/guide.md)** · MIT · Python 3.10+ · runs in Termux
