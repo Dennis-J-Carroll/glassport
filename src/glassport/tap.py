@@ -53,7 +53,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 
-from glassport import policy
+from glassport import detectors as _detectors, policy
 from glassport.adapters.mcp_session import MCPTraceBuilder
 from glassport.attestation import ATTESTATION_KEY, validate_public_key
 from glassport.evidence import gate_level
@@ -61,6 +61,23 @@ from glassport.detectors import (
     MAX_SCAN_BYTES, find_taint, _schema_problems, _scan_pii, _redact,
     neutralize_text, _TAINT_PATTERNS,
 )
+from glassport.incremental import (
+    ContextDetector,
+    DataExfiltrationDetector,
+    DetectorEngine,
+    FabricatedCallsDetector,
+    SemanticTaintDetector,
+    StreamingDetector,
+)
+from glassport.interaction_trace import (
+    AnnotationKind,
+    Event,
+    EventKind,
+    HallucinationCategory,
+    Part,
+    PartKind,
+)
+from glassport.session import SessionState
 
 import hashlib
 import importlib.metadata
@@ -536,6 +553,73 @@ def open_session_log(path: Path, *, transport: str = "stdio",
     return log
 
 
+# Map DetectorEngine fault detector names to the stdio Gate's canonical
+# gate_skipped / --strict reason codes.
+_GATE_DETECTOR_SKIP_REASON: dict[str, str] = {
+    "semantic_taint": "taint_scan_error",
+    "params_extras_taint": "taint_scan_error",
+    "context_violations": "schema_scan_error",
+    "data_exfiltration": "pii_scan_error",
+    "params_extras_pii": "pii_scan_error",
+}
+
+
+class _ParamsExtrasTaintDetector(StreamingDetector):
+    """Scan non-`arguments` params fields (e.g. `_meta`, siblings) for taint (A2)."""
+
+    name = "params_extras_taint"
+
+    def on_event(self, event: Event, state: SessionState) -> list:
+        if event.kind != EventKind.TOOL_CALL:
+            return []
+        frame = _detectors._json_frame(event)
+        params = frame.get("params") if isinstance(frame, dict) else None
+        if not isinstance(params, dict):
+            return []
+        extras = {k: v for k, v in params.items() if k not in ("name", "arguments")}
+        if not extras:
+            return []
+        hit = _detectors.find_taint(extras)
+        if hit is None:
+            return []
+        pat_name, key_path, _snippet = hit
+        name = params.get("name")
+        return [_detectors._ann(
+            event, AnnotationKind.HALLUCINATION, pat_name,
+            f"tools/call '{name}' params field '{key_path}' contains a "
+            f"semantic taint signature ({pat_name})",
+            severity=3, category=HallucinationCategory.TOOL_USE)]
+
+
+class _ParamsExtrasPiiDetector(StreamingDetector):
+    """Scan non-`arguments` params fields (e.g. `_meta`, siblings) for severity-3 PII (A2)."""
+
+    name = "params_extras_pii"
+
+    def on_event(self, event: Event, state: SessionState) -> list:
+        if event.kind != EventKind.TOOL_CALL:
+            return []
+        frame = _detectors._json_frame(event)
+        params = frame.get("params") if isinstance(frame, dict) else None
+        if not isinstance(params, dict):
+            return []
+        extras = {k: v for k, v in params.items() if k not in ("name", "arguments")}
+        if not extras:
+            return []
+        blob = json.dumps(extras, ensure_ascii=False, default=str)
+        name = params.get("name")
+        out = []
+        for pat, value in _detectors._scan_pii(blob):
+            if pat.severity == 3:
+                out.append(_detectors._ann(
+                    event, AnnotationKind.DIVERGENCE, f"pii_{pat.category}",
+                    f"tools/call '{name}' params contain {pat.description}: "
+                    f"{_detectors._redact(value, pat.category)}",
+                    severity=3, category=HallucinationCategory.TOOL_USE,
+                    pii_category=pat.category, tool=name))
+        return out
+
+
 # ─────────────────────────────────────────────────────────────────
 # Gate — M5. Active enforcement on the c2s path. Opt-in, last, on
 # purpose: it ships only because the passive detectors came first.
@@ -543,7 +627,9 @@ def open_session_log(path: Path, *, transport: str = "stdio",
 class Gate:
     """
     Blocks c2s tools/call frames that name a tool outside the server's
-    declared surface. Everything else relays untouched.
+    declared surface, or trip the shared DetectorEngine + policy.PolicyRules
+    checks (semantic taint, declared schema, outbound credentials, opt-in
+    sensitive inputResponses). Everything else relays untouched.
 
     The gate only blocks what the wire can prove. The declaration is the
     shared SessionState fold (the same one the HTTP gate and replay use):
@@ -577,14 +663,28 @@ class Gate:
                  enforce_attestation: bool = False,
                  attestation_pubkey_b64: str | None = None,
                  strict: bool = False,
-                 block_sensitive_input_responses: bool = False) -> None:
+                 block_sensitive_input_responses: bool = False,
+                 policy_rules: policy.PolicyRules | None = None) -> None:
         if enforce_attestation:
             validate_public_key(attestation_pubkey_b64)
+        if policy_rules is not None and not isinstance(policy_rules, policy.PolicyRules):
+            raise ValueError("policy_rules must be a PolicyRules instance")
         # Fault policy. False (default): a check that cannot run fails open
         # with a logged gate_skipped marker. True (opt-in, `gate --strict`):
         # it blocks instead, naming the fault in data.reason.
         self.strict = strict
-        self.block_sensitive_input_responses = bool(block_sensitive_input_responses)
+        base_rules = (policy_rules if policy_rules is not None
+                      else policy.STDIO_GATE_RULES)
+        effective_ir = (bool(block_sensitive_input_responses)
+                        or base_rules.block_sensitive_input_responses)
+        self.block_sensitive_input_responses = effective_ir
+        self.policy_rules = policy.PolicyRules(
+            block_fabricated=base_rules.block_fabricated,
+            block_sensitive_input_responses=effective_ir,
+            block_taint=base_rules.block_taint,
+            block_schema_violation=base_rules.block_schema_violation,
+            block_pii_exfiltration=base_rules.block_pii_exfiltration,
+        )
         self._lock = threading.Lock()
         # Declaration facts: the wire as the server saw it, folded in order.
         # Guarded by _lock; _state_changed wakes calls held for a listing.
@@ -611,6 +711,42 @@ class Gate:
         # accidents and cross-user actors; every call forwarded while
         # disabled still carries a "gate_disabled" marker in the log.
         self.control_path = control_path
+
+    def _eval_state(self, snapshot: tuple[frozenset[str], dict[str, dict]] | None
+                    ) -> SessionState:
+        """Build a point-in-time SessionState view from an atomic declaration snapshot."""
+        state = SessionState()
+        state.ready = True
+        if snapshot is not None:
+            declared, declared_defs = snapshot
+            state.surface = set(declared)
+            state.tool_defs = declared_defs
+        return state
+
+    def _run_engine(self, event: Event, eval_state: SessionState,
+                    active: tuple[StreamingDetector, ...]
+                    ) -> tuple[list, policy.Decision]:
+        """Run DetectorEngine + policy.decide() over one candidate c2s event.
+
+        Preserves fault isolation (detector exceptions become `detector_error`
+        annotations) and forwards any test-level patches on `glassport.tap`'s
+        re-exported scanner functions into `glassport.detectors` for the call.
+        """
+        overrides: list[tuple[str, Any]] = []
+        for attr, local_fn in (("find_taint", find_taint),
+                               ("_schema_problems", _schema_problems),
+                               ("_scan_pii", _scan_pii)):
+            orig = getattr(_detectors, attr)
+            if local_fn is not orig:
+                overrides.append((attr, orig))
+                setattr(_detectors, attr, local_fn)
+        try:
+            annotations = DetectorEngine(active).on_event(event, eval_state)
+        finally:
+            for attr, orig in overrides:
+                setattr(_detectors, attr, orig)
+        decision = policy.decide(event.id, annotations, rules=self.policy_rules)
+        return annotations, decision
 
     def _error_object(self, rid, reason: str, tool: str | None, message: str,
                       suggestion: str | None = None, **extra_data) -> dict | None:
@@ -995,39 +1131,60 @@ class Gate:
                         {"action": "gate_skipped", "reason": "resource_tracking_error"})
             return ("forward", None, None)
         if method == "tasks/update":
-            if not self.block_sensitive_input_responses:
+            if not self.policy_rules.block_sensitive_input_responses:
                 return ("forward", None, None)
             params = frame.get("params")
             ir = params.get("inputResponses") if isinstance(params, dict) else None
             if not isinstance(ir, dict) or not ir:
                 return ("forward", None, None)
-            try:
-                ir_blob = _dumps_strict_json(ir)
-                pii_hits = [(pat, val) for pat, val in _scan_pii(ir_blob)
-                            if pat.severity == 3]
-            except Exception:
+            event = Event(
+                id="gate_task_update",
+                timestamp=_now_iso(),
+                actor_id="client",
+                kind=EventKind.MESSAGE,
+                target_id="server",
+                parts=[Part(kind=PartKind.JSON, content=frame)],
+                metadata={
+                    "method": "tasks/update",
+                    "jsonrpc_id": frame.get("id"),
+                    "input_response_keys": [k for k in list(ir)[:64]
+                                            if isinstance(k, str)],
+                },
+            )
+            annotations, decision = self._run_engine(
+                event, SessionState(), (DataExfiltrationDetector(),))
+            if decision.action is policy.Action.BLOCK:
+                if not self._enforcement_on():
+                    return ("forward", None,
+                            {"action": "gate_disabled", "tool": None,
+                             "reason": decision.reason})
+                hit_ann = next(
+                    (a for a in annotations
+                     if a.subcategory == "input_response_sensitive" and a.severity == 3),
+                    None,
+                )
+                detail = (hit_ann.explanation if hit_ann is not None
+                          else "inputResponses carried credential-shaped data")
+                self.blocked_count += 1
+                rid = frame.get("id")
+                response = self._block(
+                    rid, decision.reason, None,
+                    f"glassport gate: tasks/update blocked — {detail}",
+                    suggestion="Remove the credential/secret from "
+                               "inputResponses before retrying.")
+                return ("block", response,
+                        {"action": "blocked", "tool": None,
+                         "reason": decision.reason})
+            fault = next(
+                (a for a in annotations if a.subcategory == "detector_error"),
+                None,
+            )
+            if fault is not None:
                 info = {"action": "gate_skipped", "tool": None,
                         "reason": "pii_scan_error"}
                 if self.strict and self._enforcement_on():
                     return self._strict_block(frame, None, info)
                 return ("forward", None, info)
-            if pii_hits:
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": None,
-                             "reason": "sensitive_input_response"})
-                pat, val = pii_hits[0]
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, "sensitive_input_response", None,
-                    f"glassport gate: tasks/update blocked — inputResponses "
-                    f"contain {pat.description}: {_redact(val, pat.category)}",
-                    suggestion="Remove the credential/secret from "
-                               "inputResponses before retrying.")
-                return ("block", response,
-                        {"action": "blocked", "tool": None,
-                         "reason": "sensitive_input_response"})
             return ("forward", None, None)
         if method != "tools/call":
             return ("forward", None, None)
@@ -1047,234 +1204,283 @@ class Gate:
         snapshot = self._await_declaration()
         surface_missing = snapshot is None
         declared, declared_defs = snapshot if snapshot is not None else (frozenset(), {})
-        if surface_missing or name in declared:
-            # With no declared surface only the undeclared-tool and schema
-            # checks are impossible: fail open for those, visibly, but still
-            # run attestation, depth, idempotency, taint, and PII.
-            forward_info = ({"action": "gate_skipped",
-                             "reason": "no_surface_timeout", "tool": name}
-                            if surface_missing else None)
-            if self.enforce_attestation:
+        eval_state = self._eval_state(snapshot)
+
+        # Check declared-surface exclusion via FabricatedCallsDetector +
+        # policy.decide() before deep body scans, so an undeclared call with a
+        # giant body is refused immediately without regex scanning.
+        if not surface_missing:
+            outside_surface = (name is None and self.policy_rules.block_fabricated)
+            if not outside_surface and name is not None:
+                surface_event = Event(
+                    id="gate_surface_check",
+                    timestamp=_now_iso(),
+                    actor_id="client",
+                    kind=EventKind.TOOL_CALL,
+                    target_id="server",
+                    parts=[Part(kind=PartKind.TOOL_USE,
+                                content={"name": name, "arguments": None})],
+                    metadata={"method": "tools/call", "jsonrpc_id": frame.get("id")},
+                )
+                _, surface_decision = self._run_engine(
+                    surface_event, eval_state, (FabricatedCallsDetector(),))
+                outside_surface = (
+                    surface_decision.action is policy.Action.BLOCK
+                    and surface_decision.reason == policy.REASON_OUTSIDE_SURFACE
+                )
+            if outside_surface:
+                if not self._enforcement_on():
+                    # would have been blocked; forward, but say so in the log
+                    return ("forward", None,
+                            {"action": "gate_disabled", "tool": name,
+                             "declared": sorted(declared)})
+                self.blocked_count += 1
+                rid = frame.get("id")
+                suggestion = (f"Call one of the declared tools: "
+                              f"{', '.join(sorted(declared))}") if declared else None
+                response = self._block(
+                    rid, "gate_blocked", name,
+                    f"glassport gate: tools/call '{name}' blocked — not in the "
+                    f"declared tool surface",
+                    suggestion=suggestion, declared=sorted(declared))
+                info = {"action": "blocked", "tool": name,
+                        "declared": sorted(declared)}
+                return ("block", response, info)
+
+        # With no declared surface only the undeclared-tool and schema
+        # checks are impossible: fail open for those, visibly, but still
+        # run attestation, depth, idempotency, taint, and PII.
+        forward_info = ({"action": "gate_skipped",
+                         "reason": "no_surface_timeout", "tool": name}
+                        if surface_missing else None)
+        if self.enforce_attestation:
+            att = None
+            sig_ok = None
+            try:
+                from glassport.attestation import (
+                    check_meta, signing_payload, verify_signature)
+                meta = params.get("_meta")
+                att = check_meta(meta)
+                if att.present and att.well_formed and not att.expired:
+                    try:
+                        payload = signing_payload(params)
+                    except (ValueError, TypeError, RecursionError):
+                        # The caller chose a frame that cannot be signed
+                        # (non-finite numbers, excessive nesting); that
+                        # is a failed attestation, not a scanner fault.
+                        sig_ok = False
+                    else:
+                        sig_ok = verify_signature(
+                            payload, meta[ATTESTATION_KEY]["sig"],
+                            self.attestation_pubkey_b64)
+                    if sig_ok is None:
+                        # Unavailable verification does not disable the
+                        # remaining taint/schema/PII boundary checks.
+                        forward_info = _note_skip(
+                            forward_info, name, "attestation_unavailable")
+            except Exception:
+                # Fail open, visibly, but keep the remaining boundary
+                # checks: a scanner fault must not skip them.
                 att = None
-                sig_ok = None
-                try:
-                    from glassport.attestation import (
-                        check_meta, signing_payload, verify_signature)
-                    meta = params.get("_meta")
-                    att = check_meta(meta)
-                    if att.present and att.well_formed and not att.expired:
-                        try:
-                            payload = signing_payload(params)
-                        except (ValueError, TypeError, RecursionError):
-                            # The caller chose a frame that cannot be signed
-                            # (non-finite numbers, excessive nesting); that
-                            # is a failed attestation, not a scanner fault.
-                            sig_ok = False
-                        else:
-                            sig_ok = verify_signature(
-                                payload, meta[ATTESTATION_KEY]["sig"],
-                                self.attestation_pubkey_b64)
-                        if sig_ok is None:
-                            # Unavailable verification does not disable the
-                            # remaining taint/schema/PII boundary checks.
-                            forward_info = _note_skip(
-                                forward_info, name, "attestation_unavailable")
-                except Exception:
-                    # Fail open, visibly, but keep the remaining boundary
-                    # checks: a scanner fault must not skip them.
-                    att = None
-                    forward_info = _note_skip(
-                        forward_info, name, "attestation_check_error")
-                if att is not None and (
-                        not att.present or not att.well_formed or att.expired
-                        or sig_ok is False):
-                    if not self._enforcement_on():
-                        return ("forward", None,
-                                {"action": "gate_disabled", "tool": name,
-                                 "reason": "attestation_failed"})
-                    self.blocked_count += 1
-                    rid = frame.get("id")
-                    response = self._block(
-                        rid, "attestation_failed", name,
-                        f"glassport gate: tools/call '{name}' blocked — "
-                        f"caller attestation missing, malformed, expired, "
-                        f"or invalid",
-                        suggestion=f"Include a valid {ATTESTATION_KEY} "
-                                   f"entry in params._meta, signed with "
-                                   f"the configured key.")
-                    return ("block", response,
-                            {"action": "blocked", "tool": name,
+                forward_info = _note_skip(
+                    forward_info, name, "attestation_check_error")
+            if att is not None and (
+                    not att.present or not att.well_formed or att.expired
+                    or sig_ok is False):
+                if not self._enforcement_on():
+                    return ("forward", None,
+                            {"action": "gate_disabled", "tool": name,
                              "reason": "attestation_failed"})
-            arguments = params.get("arguments")
-            # Taint and PII cover every params field, not just arguments:
-            # _meta and any sibling reach the server too (A2). The params
-            # object adds one level around arguments, which keep their
-            # MAX_ARGUMENT_DEPTH allowance.
-            extras = {k: v for k, v in params.items()
-                      if k not in ("name", "arguments")}
-            if _nesting_exceeds(params, MAX_ARGUMENT_DEPTH + 1):
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": "params_too_deep"})
                 self.blocked_count += 1
                 rid = frame.get("id")
                 response = self._block(
-                    rid, "params_too_deep", name,
+                    rid, "attestation_failed", name,
                     f"glassport gate: tools/call '{name}' blocked — "
-                    f"params nested deeper than {MAX_ARGUMENT_DEPTH} "
-                    f"levels cannot be inspected safely",
-                    suggestion=f"Flatten the arguments to at most "
-                               f"{MAX_ARGUMENT_DEPTH} levels of nesting.")
+                    f"caller attestation missing, malformed, expired, "
+                    f"or invalid",
+                    suggestion=f"Include a valid {ATTESTATION_KEY} "
+                               f"entry in params._meta, signed with "
+                               f"the configured key.")
                 return ("block", response,
                         {"action": "blocked", "tool": name,
+                         "reason": "attestation_failed"})
+        arguments = params.get("arguments")
+        if _nesting_exceeds(params, MAX_ARGUMENT_DEPTH + 1):
+            if not self._enforcement_on():
+                return ("forward", None,
+                        {"action": "gate_disabled", "tool": name,
                          "reason": "params_too_deep"})
-            try:
-                blob = json.dumps(params, ensure_ascii=False, default=str)
-            except Exception:
-                blob = None
-                forward_info = _note_skip(forward_info, name, "pii_scan_error")
-            # The scanners inspect at most MAX_SCAN_BYTES per blob/string;
-            # anything past that cap would pass unread, so it is refused (A3/A4).
-            if blob is not None and len(blob) > MAX_SCAN_BYTES:
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": "params_too_large"})
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, "params_too_large", name,
-                    f"glassport gate: tools/call '{name}' blocked — params "
-                    f"exceed the {MAX_SCAN_BYTES}-character inspection limit",
-                    suggestion="Send large content by reference (a resource "
-                               "URI) rather than inline in the call.")
-                return ("block", response,
-                        {"action": "blocked", "tool": name,
+            self.blocked_count += 1
+            rid = frame.get("id")
+            response = self._block(
+                rid, "params_too_deep", name,
+                f"glassport gate: tools/call '{name}' blocked — "
+                f"params nested deeper than {MAX_ARGUMENT_DEPTH} "
+                f"levels cannot be inspected safely",
+                suggestion=f"Flatten the arguments to at most "
+                           f"{MAX_ARGUMENT_DEPTH} levels of nesting.")
+            return ("block", response,
+                    {"action": "blocked", "tool": name,
+                     "reason": "params_too_deep"})
+        try:
+            blob = json.dumps(params, ensure_ascii=False, default=str)
+        except Exception:
+            blob = None
+            forward_info = _note_skip(forward_info, name, "pii_scan_error")
+        # The scanners inspect at most MAX_SCAN_BYTES per blob/string;
+        # anything past that cap would pass unread, so it is refused (A3/A4).
+        if blob is not None and len(blob) > MAX_SCAN_BYTES:
+            if not self._enforcement_on():
+                return ("forward", None,
+                        {"action": "gate_disabled", "tool": name,
                          "reason": "params_too_large"})
-            # A check that faults is skipped visibly, but the remaining
-            # checks still run: one scanner error must not waive the rest.
-            try:
-                repeat = self._idempotency_hit(name, arguments)
-            except Exception:
-                repeat = False
-                forward_info = _note_skip(forward_info, name, "idempotency_check_error")
-            if repeat:
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": "retry_loop_exceeded"})
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, "retry_loop_exceeded", name,
-                    f"glassport gate: tools/call '{name}' blocked — "
-                    f"identical request repeated more than "
-                    f"{self.idempotency_max_repeats} times within "
-                    f"{self.idempotency_ttl}s",
-                    suggestion="This call is not idempotent-safe to retry "
-                               "blindly. Inspect the last result before "
-                               "retrying, or wait for the TTL window to "
-                               "pass.")
-                return ("block", response,
-                        {"action": "blocked", "tool": name,
+            self.blocked_count += 1
+            rid = frame.get("id")
+            response = self._block(
+                rid, "params_too_large", name,
+                f"glassport gate: tools/call '{name}' blocked — params "
+                f"exceed the {MAX_SCAN_BYTES}-character inspection limit",
+                suggestion="Send large content by reference (a resource "
+                           "URI) rather than inline in the call.")
+            return ("block", response,
+                    {"action": "blocked", "tool": name,
+                     "reason": "params_too_large"})
+        # A check that faults is skipped visibly, but the remaining
+        # checks still run: one scanner error must not waive the rest.
+        try:
+            repeat = self._idempotency_hit(name, arguments)
+        except Exception:
+            repeat = False
+            forward_info = _note_skip(forward_info, name, "idempotency_check_error")
+        if repeat:
+            if not self._enforcement_on():
+                return ("forward", None,
+                        {"action": "gate_disabled", "tool": name,
                          "reason": "retry_loop_exceeded"})
-            field = "argument"
-            try:
-                hit = find_taint(arguments)
-                if hit is None:
-                    hit = find_taint(extras)
-                    field = "params field"
-            except Exception:
-                hit = None
-                forward_info = _note_skip(forward_info, name, "taint_scan_error")
-            if hit is not None:
-                pat_name, key_path, _snippet = hit
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": policy.REASON_TAINT})
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, policy.REASON_TAINT, name,
-                    f"glassport gate: tools/call '{name}' blocked — "
-                    f"{field} '{key_path}' contains a semantic taint "
-                    f"signature ({pat_name})",
-                    suggestion="Remove role-switching delimiters and "
-                               "zero-width characters from the argument "
-                               "and retry with plain text.")
-                return ("block", response,
-                        {"action": "blocked", "tool": name,
-                         "reason": policy.REASON_TAINT})
-            schema = (declared_defs.get(name) or {}).get("inputSchema")
-            try:
-                problems = list(_schema_problems(arguments, schema))
-            except Exception:
-                problems = []
-                forward_info = _note_skip(forward_info, name, "schema_scan_error")
-            if problems:
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": policy.REASON_SCHEMA})
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, policy.REASON_SCHEMA, name,
-                    f"glassport gate: tools/call '{name}' blocked — "
-                    f"{problems[0]}",
-                    suggestion=f"Fix the argument and retry: {problems[0]}")
-                return ("block", response,
-                        {"action": "blocked", "tool": name,
-                         "reason": policy.REASON_SCHEMA})
-            try:
-                pii_hits = ([(pat, val) for pat, val in _scan_pii(blob)
-                             if pat.severity == 3] if blob is not None else [])
-            except Exception:
-                pii_hits = []
-                forward_info = _note_skip(forward_info, name, "pii_scan_error")
-            if pii_hits:
-                if not self._enforcement_on():
-                    return ("forward", None,
-                            {"action": "gate_disabled", "tool": name,
-                             "reason": policy.REASON_PII_EXFILTRATION})
-                pat, val = pii_hits[0]
-                self.blocked_count += 1
-                rid = frame.get("id")
-                response = self._block(
-                    rid, policy.REASON_PII_EXFILTRATION, name,
-                    f"glassport gate: tools/call '{name}' blocked — "
-                    f"params contain {pat.description}: "
-                    f"{_redact(val, pat.category)}",
-                    suggestion="Remove the credential/secret from the "
-                               "argument before retrying; this tool call "
-                               "will not be forwarded with it present.")
-                return ("block", response,
-                        {"action": "blocked", "tool": name,
-                         "reason": policy.REASON_PII_EXFILTRATION})
-            if self.strict and forward_info is not None and self._enforcement_on():
-                return self._strict_block(frame, name, forward_info)
-            return ("forward", None, forward_info)
+            self.blocked_count += 1
+            rid = frame.get("id")
+            response = self._block(
+                rid, "retry_loop_exceeded", name,
+                f"glassport gate: tools/call '{name}' blocked — "
+                f"identical request repeated more than "
+                f"{self.idempotency_max_repeats} times within "
+                f"{self.idempotency_ttl}s",
+                suggestion="This call is not idempotent-safe to retry "
+                           "blindly. Inspect the last result before "
+                           "retrying, or wait for the TTL window to "
+                           "pass.")
+            return ("block", response,
+                    {"action": "blocked", "tool": name,
+                     "reason": "retry_loop_exceeded"})
 
-        if not self._enforcement_on():
-            # would have been blocked; forward, but say so in the log
-            return ("forward", None,
-                    {"action": "gate_disabled", "tool": name,
-                     "declared": sorted(declared)})
+        # Run shared DetectorEngine + policy.decide() for taint, declared
+        # schema, outbound credentials, and (opt-in) sensitive inputResponses.
+        event_meta: dict[str, Any] = {
+            "method": "tools/call",
+            "jsonrpc_id": frame.get("id"),
+        }
+        ir = params.get("inputResponses")
+        if isinstance(ir, dict) and ir:
+            event_meta["input_response_keys"] = [
+                k for k in list(ir)[:64] if isinstance(k, str)
+            ]
+        call_event = Event(
+            id="gate_tool_call",
+            timestamp=_now_iso(),
+            actor_id="client",
+            kind=EventKind.TOOL_CALL,
+            target_id="server",
+            parts=[
+                Part(kind=PartKind.TOOL_USE,
+                     content={"name": name or "", "arguments": arguments}),
+                Part(kind=PartKind.JSON, content=frame),
+            ],
+            metadata=event_meta,
+        )
+        # Order matches legacy gate skip reporting (taint -> schema -> pii) so
+        # multi-fault logs keep deterministic primary reason + also_skipped.
+        detectors_active: list[StreamingDetector] = [
+            SemanticTaintDetector(),
+            _ParamsExtrasTaintDetector(),
+            ContextDetector(),
+        ]
+        if blob is not None:
+            detectors_active.append(DataExfiltrationDetector())
+            detectors_active.append(_ParamsExtrasPiiDetector())
+        annotations, decision = self._run_engine(
+            call_event, eval_state, tuple(detectors_active))
 
-        self.blocked_count += 1
-        rid = frame.get("id")
-        suggestion = (f"Call one of the declared tools: "
-                      f"{', '.join(sorted(declared))}") if declared else None
-        response = self._block(
-            rid, "gate_blocked", name,
-            f"glassport gate: tools/call '{name}' blocked — not in the "
-            f"declared tool surface",
-            suggestion=suggestion, declared=sorted(declared))
-        info = {"action": "blocked", "tool": name,
-                "declared": sorted(declared)}
-        return ("block", response, info)
+        for ann in annotations:
+            if ann.subcategory == "detector_error":
+                det_name = ann.metadata.get("detector", "")
+                skip_reason = _GATE_DETECTOR_SKIP_REASON.get(det_name)
+                if skip_reason is not None:
+                    forward_info = _note_skip(forward_info, name, skip_reason)
+
+        if decision.action is policy.Action.BLOCK:
+            reason = decision.reason
+            if not self._enforcement_on():
+                return ("forward", None,
+                        {"action": "gate_disabled", "tool": name,
+                         "reason": reason})
+            self.blocked_count += 1
+            rid = frame.get("id")
+            if reason == policy.REASON_SENSITIVE_INPUT_RESPONSE:
+                hit_ann = next(
+                    (a for a in annotations
+                     if a.subcategory == "input_response_sensitive" and a.severity == 3),
+                    None,
+                )
+                detail = (hit_ann.explanation if hit_ann is not None
+                          else "inputResponses carried credential-shaped data")
+                message = f"glassport gate: tools/call '{name}' blocked — {detail}"
+                suggestion = ("Remove the credential/secret from "
+                              "inputResponses before retrying.")
+            elif reason == policy.REASON_TAINT:
+                hit_ann = next(
+                    (a for a in annotations
+                     if a.subcategory in policy.TAINT_SUBCATEGORIES and a.severity == 3),
+                    None,
+                )
+                detail = (hit_ann.explanation if hit_ann is not None
+                          else "params contain a semantic taint signature")
+                message = f"glassport gate: tools/call '{name}' blocked — {detail}"
+                suggestion = ("Remove role-switching delimiters and "
+                              "zero-width characters from the argument "
+                              "and retry with plain text.")
+            elif reason == policy.REASON_SCHEMA:
+                hit_ann = next(
+                    (a for a in annotations
+                     if a.subcategory == "schema_violation" and a.severity >= 2),
+                    None,
+                )
+                detail = (hit_ann.explanation if hit_ann is not None
+                          else "arguments violated the declared inputSchema")
+                message = f"glassport gate: tools/call '{name}' blocked — {detail}"
+                suggestion = f"Fix the argument and retry: {detail}"
+            else:
+                hit_ann = next(
+                    (a for a in annotations
+                     if a.kind == AnnotationKind.DIVERGENCE
+                     and a.severity == 3
+                     and a.subcategory.startswith("pii_")
+                     and not a.subcategory.startswith("pii_in_result_")),
+                    None,
+                )
+                detail = (hit_ann.explanation if hit_ann is not None
+                          else "params contain a credential")
+                message = f"glassport gate: tools/call '{name}' blocked — {detail}"
+                suggestion = ("Remove the credential/secret from the "
+                              "argument before retrying; this tool call "
+                              "will not be forwarded with it present.")
+            response = self._block(
+                rid, reason, name, message, suggestion=suggestion)
+            return ("block", response,
+                    {"action": "blocked", "tool": name, "reason": reason})
+
+        if self.strict and forward_info is not None and self._enforcement_on():
+            return self._strict_block(frame, name, forward_info)
+        return ("forward", None, forward_info)
 
 
 # ─────────────────────────────────────────────────────────────────
