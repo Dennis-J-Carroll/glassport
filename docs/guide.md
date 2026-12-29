@@ -578,10 +578,12 @@ The CI workflow uploads the runtime SARIF too — a `detect --sarif` over a comm
 glassport's static audit drops into any pipeline as a gate (exit 1 on
 critical/high) or a SARIF artifact.
 
-**GitHub Actions** — use `Dennis-J-Carroll/glassport@v0.13.0` with
+**GitHub Actions** — use `Dennis-J-Carroll/glassport@v0` (floating `0.x` major
+tag) or `Dennis-J-Carroll/glassport@v0.13.0` with
 `audit-path: src`; see the [two-job caller example](../examples/github-workflow.yml).
-Pin to a full commit SHA when stability matters. The release tag is an action
-version as well as a package version. The caller's audit job needs
+Pin to a full commit SHA when stability matters. Each semver release tag
+(`vX.Y.Z`) automatically updates its floating major tag (`vX`). The caller's
+audit job needs
 `contents: read` and `security-events: write`; an action cannot grant permissions.
 The action runs its own checked-out `glassport_tap.py` using `python` from
 `actions/setup-python`, without `pip install` or PyPI. It never executes an MCP

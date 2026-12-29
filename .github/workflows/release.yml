@@ -2,7 +2,9 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # Semver release tags only (vX.Y.Z) so updating a floating major Action
+    # tag like `v0` never triggers a build or PyPI publish.
+    tags: ["v*.*.*"]
 
 jobs:
   test:
@@ -118,4 +120,23 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --title "$GITHUB_REF_NAME" \
               --generate-notes
+          fi
+
+      - name: Update floating major Action tag (vN)
+        if: "!contains(github.ref_name, '-')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          if [[ ! "$major" =~ ^v[0-9]+$ ]]; then
+            echo "Skipping non-semver tag $GITHUB_REF_NAME"
+            exit 0
+          fi
+          sha="$GITHUB_SHA"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$major" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" \
+              -f sha="$sha" -F force=true
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$major" -f sha="$sha"
           fi

@@ -1,5 +1,5 @@
 # Copy into .github/workflows/glassport.yml in a repository with MCP source.
-# Requires glassport v0.11.0 or a later action ref; prefer a full commit SHA.
+# Use @v0 to track 0.x releases, @v0.13.0 for an exact release, or a full commit SHA.
 name: Glassport
 on:
   pull_request:
@@ -15,7 +15,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: Dennis-J-Carroll/glassport@v0.13.0
+      - uses: Dennis-J-Carroll/glassport@v0 # or pin @v0.13.0 / full commit SHA
         id: glassport
         with:
           audit-path: src
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       # Replace evidence/bundle with a bundle created by your capture pipeline.
       # This example assumes a committed or previously downloaded bundle.
-      - uses: Dennis-J-Carroll/glassport@v0.13.0
+      - uses: Dennis-J-Carroll/glassport@v0 # or pin @v0.13.0 / full commit SHA
         if: hashFiles('evidence/bundle/manifest.json') != ''
         with:
           bundle: evidence/bundle
