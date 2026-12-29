@@ -796,10 +796,12 @@ For continuous bounded analysis, use `retain_events=False` and persist the
 original wire entries separately. The file-based `StreamingSession` retains a
 bounded tail (50 MB default), so early declarations may be unavailable. Pure
 `policy.decide()` produces `allow`, `warn`, or explicitly selected `block`
-decisions. It is now wired into the HTTP transport — `gate --transport http`
-acts on it through `DecisionJournal.evaluate()` — while the stdio `gate` still
-enforces through its own, separate `Gate` mechanism and has not been migrated
-onto this engine. See [the API, bounds, validation, and implementation record](priority-engineering.md).
+decisions. Both transports now run on this shared `DetectorEngine` +
+`policy.decide()` pipeline: `gate --transport http` evaluates it via
+`DecisionJournal.evaluate()`, and stdio `Gate` evaluates declared-surface,
+taint, schema, credential, and opt-in `inputResponses` checks through the same
+engine and `policy.PolicyRules` (while keeping stdio-only pre-policy admission
+checks and `resources/read` reply quarantine). See [the API, bounds, validation, and implementation record](priority-engineering.md).
 
 ---
 
